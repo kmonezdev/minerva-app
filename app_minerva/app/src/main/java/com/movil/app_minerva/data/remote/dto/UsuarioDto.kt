@@ -1,22 +1,7 @@
 package com.movil.app_minerva.data.remote.dto
 
 import com.movil.app_minerva.domain.model.RolUsuario
-import com.movil.app_minerva.domain.model.TipoDocumento
 import com.movil.app_minerva.domain.model.Usuario
-
-data class LoginRequestDto(
-    val usuario: String,
-    val clave: String,
-    val rol: String
-)
-
-data class RegistroRequestDto(
-    val tipoDocumento: String,
-    val numeroDocumento: String,
-    val correo: String,
-    val telefono: String,
-    val clave: String
-)
 
 data class UsuarioDto(
     val id: String?,
@@ -45,6 +30,3 @@ data class UsuarioDto(
         verificado = verificado ?: false
     )
 }
-
-fun String?.toTipoDocumento(): TipoDocumento =
-    runCatching { TipoDocumento.valueOf(this.orEmpty()) }.getOrDefault(TipoDocumento.DNI)

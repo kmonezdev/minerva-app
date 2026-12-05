@@ -64,7 +64,7 @@ class CotizadorViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isCalculando = true) }
             cotizarEnvio(
-                origen.id, destino.id,
+                origen, destino,
                 estado.peso.toDoubleOrNull() ?: 0.0,
                 estado.largo.toIntOrNull() ?: 0,
                 estado.ancho.toIntOrNull() ?: 0,

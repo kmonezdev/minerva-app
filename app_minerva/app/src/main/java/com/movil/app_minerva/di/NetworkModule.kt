@@ -4,7 +4,6 @@ import com.google.gson.Gson
 import com.movil.app_minerva.data.remote.api.AgenciaApiService
 import com.movil.app_minerva.data.remote.api.AuthApiService
 import com.movil.app_minerva.data.remote.api.EnvioApiService
-import com.movil.app_minerva.data.remote.mock.MockApiInterceptor
 import com.movil.app_minerva.domain.repository.AgenciaRepository
 import com.movil.app_minerva.domain.repository.AgenciaRepositoryImpl
 import com.movil.app_minerva.domain.repository.AuthRepository
@@ -19,13 +18,17 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
-    private const val AUTH_BASE_URL = "https://auth.marvisur.pe/v1/"
-    private const val OPERACIONES_BASE_URL = "https://api.marvisur.pe/v1/"
+    // API HTTP de API Gateway (stack minerva-dev-api). Retrofit exige la "/" final.
+    private const val OPERACIONES_BASE_URL = "https://vtrylpe9af.execute-api.us-east-1.amazonaws.com/"
+
+    // El login y el registro los atiende la Lambda de usuarios de la misma API.
+    private const val AUTH_BASE_URL = OPERACIONES_BASE_URL
 
     @Provides
     @Singleton
@@ -33,13 +36,15 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(mockInterceptor: MockApiInterceptor): OkHttpClient {
+    fun provideOkHttpClient(): OkHttpClient {
         return OkHttpClient.Builder()
+            // Las Lambdas pueden tardar unos segundos en su primer arranque (cold start).
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .addInterceptor(HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BODY
+                // BASIC: método, URL, código y tiempo. BODY expondría contraseñas en Logcat.
+                level = HttpLoggingInterceptor.Level.BASIC
             })
-            // Backend simulado: quitar esta línea al conectar la API real.
-            .addInterceptor(mockInterceptor)
             .build()
     }
 
@@ -96,6 +101,5 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideEnvioRepository(api: EnvioApiService, agenciaApi: AgenciaApiService): EnvioRepository =
-        EnvioRepositoryImpl(api, agenciaApi)
+    fun provideEnvioRepository(api: EnvioApiService): EnvioRepository = EnvioRepositoryImpl(api)
 }

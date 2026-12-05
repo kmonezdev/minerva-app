@@ -71,7 +71,10 @@ class ValidacionViewModel @Inject constructor(
         val pre = estado.preRegistro ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isConfirmando = true) }
-            confirmarRecepcion(pre.codigo, estado.pesoRealKg)
+            val asesor = estado.asesor?.let { a ->
+                listOfNotNull(a.nombres, a.ventanilla?.let { "($it)" }).joinToString(" ")
+            } ?: "Asesor de ventanilla"
+            confirmarRecepcion(pre, estado.pesoRealKg, estado.totalLiquidar, asesor)
                 .onSuccess { recepcion ->
                     _uiState.update { it.copy(isConfirmando = false, recepcion = recepcion) }
                     onConfirmado()

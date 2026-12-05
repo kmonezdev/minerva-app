@@ -23,3 +23,5 @@ data class AgenciaDto(
         region = region.orEmpty()
     )
 }
+
+fun Agencia.toDto() = AgenciaDto(id, nombre, ciudad, departamento, direccion, horario, etiqueta, region.ifBlank { null })

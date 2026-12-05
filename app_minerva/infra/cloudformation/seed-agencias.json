@@ -1,0 +1,256 @@
+{
+  "minerva-dev-agencias": [
+    {
+      "PutRequest": {
+        "Item": {
+          "id": {
+            "S": "LIM-FIO"
+          },
+          "nombre": {
+            "S": "Agencia Fiori"
+          },
+          "ciudad": {
+            "S": "Lima"
+          },
+          "departamento": {
+            "S": "Lima"
+          },
+          "direccion": {
+            "S": "Av. Alfredo Mendiola 1380, S.M.P."
+          },
+          "horario": {
+            "S": "Lun - Sáb: 06:30 - 21:00"
+          },
+          "etiqueta": {
+            "S": "Embarque Express"
+          },
+          "region": {
+            "S": "Lima Prov."
+          }
+        }
+      }
+    },
+    {
+      "PutRequest": {
+        "Item": {
+          "id": {
+            "S": "LIM-VIC"
+          },
+          "nombre": {
+            "S": "Agencia La Victoria"
+          },
+          "ciudad": {
+            "S": "Lima"
+          },
+          "departamento": {
+            "S": "Lima"
+          },
+          "direccion": {
+            "S": "Av. Paseo de la República 812"
+          },
+          "horario": {
+            "S": "Lun - Sáb: 07:00 - 20:30"
+          },
+          "region": {
+            "S": "Lima Prov."
+          }
+        }
+      }
+    },
+    {
+      "PutRequest": {
+        "Item": {
+          "id": {
+            "S": "LIM-STA"
+          },
+          "nombre": {
+            "S": "Agencia Santa Anita"
+          },
+          "ciudad": {
+            "S": "Lima"
+          },
+          "departamento": {
+            "S": "Lima"
+          },
+          "direccion": {
+            "S": "Av. Nicolás Ayllón 2450"
+          },
+          "horario": {
+            "S": "Lun - Sáb: 07:00 - 20:00"
+          },
+          "region": {
+            "S": "Lima Prov."
+          }
+        }
+      }
+    },
+    {
+      "PutRequest": {
+        "Item": {
+          "id": {
+            "S": "AQP-TER"
+          },
+          "nombre": {
+            "S": "Agencia Terminal Terrestre"
+          },
+          "ciudad": {
+            "S": "Arequipa"
+          },
+          "departamento": {
+            "S": "Arequipa"
+          },
+          "direccion": {
+            "S": "Counter 24, Plataforma B, Terminal Terrestre"
+          },
+          "horario": {
+            "S": "Lun - Dom: 06:00 - 22:00"
+          },
+          "etiqueta": {
+            "S": "Counter 24"
+          },
+          "region": {
+            "S": "Sur del País"
+          }
+        }
+      }
+    },
+    {
+      "PutRequest": {
+        "Item": {
+          "id": {
+            "S": "AQP-CER"
+          },
+          "nombre": {
+            "S": "Agencia Cercado"
+          },
+          "ciudad": {
+            "S": "Arequipa"
+          },
+          "departamento": {
+            "S": "Arequipa"
+          },
+          "direccion": {
+            "S": "Calle San Juan de Dios 514"
+          },
+          "horario": {
+            "S": "Lun - Sáb: 08:00 - 19:30"
+          },
+          "region": {
+            "S": "Sur del País"
+          }
+        }
+      }
+    },
+    {
+      "PutRequest": {
+        "Item": {
+          "id": {
+            "S": "AQP-CCO"
+          },
+          "nombre": {
+            "S": "Agencia Cerro Colorado"
+          },
+          "ciudad": {
+            "S": "Arequipa"
+          },
+          "departamento": {
+            "S": "Arequipa"
+          },
+          "direccion": {
+            "S": "Av. Aviación km 6"
+          },
+          "horario": {
+            "S": "Lun - Sáb: 08:00 - 18:30"
+          },
+          "region": {
+            "S": "Sur del País"
+          }
+        }
+      }
+    },
+    {
+      "PutRequest": {
+        "Item": {
+          "id": {
+            "S": "TRU-CEN"
+          },
+          "nombre": {
+            "S": "Agencia Central Trujillo"
+          },
+          "ciudad": {
+            "S": "Trujillo"
+          },
+          "departamento": {
+            "S": "La Libertad"
+          },
+          "direccion": {
+            "S": "Av. Nicolás de Piérola 1240"
+          },
+          "horario": {
+            "S": "Lun a Sáb 08:00 - 19:30"
+          },
+          "etiqueta": {
+            "S": "Counter 02"
+          },
+          "region": {
+            "S": "Norte del País"
+          }
+        }
+      }
+    },
+    {
+      "PutRequest": {
+        "Item": {
+          "id": {
+            "S": "CUS-WAN"
+          },
+          "nombre": {
+            "S": "Agencia Wanchaq"
+          },
+          "ciudad": {
+            "S": "Cusco"
+          },
+          "departamento": {
+            "S": "Cusco"
+          },
+          "direccion": {
+            "S": "Av. Huáscar 128, Wanchaq"
+          },
+          "horario": {
+            "S": "Lun - Sáb: 08:00 - 19:00"
+          },
+          "region": {
+            "S": "Sur Andino"
+          }
+        }
+      }
+    },
+    {
+      "PutRequest": {
+        "Item": {
+          "id": {
+            "S": "ICA-CEN"
+          },
+          "nombre": {
+            "S": "Agencia Ica Centro"
+          },
+          "ciudad": {
+            "S": "Ica"
+          },
+          "departamento": {
+            "S": "Ica"
+          },
+          "direccion": {
+            "S": "Av. Municipalidad 330"
+          },
+          "horario": {
+            "S": "Lun - Sáb: 07:30 - 20:00"
+          },
+          "region": {
+            "S": "Sur del País"
+          }
+        }
+      }
+    }
+  ]
+}

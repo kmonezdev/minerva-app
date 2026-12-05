@@ -1,0 +1,935 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Expreso Marvisur (app_minerva) - API HTTP (API Gateway v2) y una funcion Lambda
+  (Python 3.14) por cada tabla DynamoDB del stack de datos (dynamodb-tables.yaml).
+  Empaquetar antes de desplegar:  aws cloudformation package  (ver README.md).
+
+Parameters:
+  Proyecto:
+    Type: String
+    Default: minerva
+    AllowedPattern: "^[a-z][a-z0-9-]{1,20}$"
+    Description: Prefijo de los nombres de recursos (el mismo del stack de datos).
+  Entorno:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, qa, prod]
+    Description: Entorno de despliegue (el mismo del stack de datos).
+  DatosStackName:
+    Type: String
+    Default: minerva-dev-datos
+    Description: Nombre del stack de dynamodb-tables.yaml, del que se importan tablas y bucket.
+  DiasRetencionLogs:
+    Type: Number
+    Default: 14
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 180, 365]
+    Description: Dias que se conservan los logs de CloudWatch de cada funcion.
+
+Resources:
+
+  # ---------------------------------------------------------------------------
+  # API HTTP comun para todas las funciones
+  # ---------------------------------------------------------------------------
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub "${Proyecto}-${Entorno}-api"
+      ProtocolType: HTTP
+      Description: API de Expreso Marvisur (envios, pre-registros, agencias...)
+
+  HttpApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+      # Limite basico contra abuso mientras no haya autenticacion en la API.
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 100
+
+  # ---------------------------------------------------------------------------
+  # Usuarios: UsuarioDto: registro, login y CRUD de usuarios
+  # Rutas: GET|POST /usuarios, GET|PUT|DELETE /usuarios/{id}, POST /auth/login
+  # ---------------------------------------------------------------------------
+  UsuariosRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: AccesoTablaUsuarios
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource:
+                  - Fn::ImportValue: !Sub "${DatosStackName}-UsuariosTableArn"
+                  - !Sub
+                    - "${TablaArn}/index/*"
+                    - TablaArn:
+                        Fn::ImportValue: !Sub "${DatosStackName}-UsuariosTableArn"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  UsuariosLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${Proyecto}-${Entorno}-usuarios"
+      RetentionInDays: !Ref DiasRetencionLogs
+
+  UsuariosFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: UsuariosLogGroup
+    Properties:
+      FunctionName: !Sub "${Proyecto}-${Entorno}-usuarios"
+      Description: "UsuarioDto: registro, login y CRUD de usuarios"
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: app.lambda_handler
+      # Ruta local: "aws cloudformation package" la sube a S3 y la reemplaza.
+      Code: ../lambdas/usuarios
+      MemorySize: 512
+      Timeout: 10
+      Role: !GetAtt UsuariosRole.Arn
+      Environment:
+        Variables:
+          TABLE_NAME:
+            Fn::ImportValue: !Sub "${DatosStackName}-UsuariosTable"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  UsuariosIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt UsuariosFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  # Listar
+  UsuariosRutaGetUsuarios:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /usuarios"
+      Target: !Sub "integrations/${UsuariosIntegration}"
+
+  # Crear
+  UsuariosRutaPostUsuarios:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "POST /usuarios"
+      Target: !Sub "integrations/${UsuariosIntegration}"
+
+  # Buscar por id
+  UsuariosRutaGetUsuariosId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /usuarios/{id}"
+      Target: !Sub "integrations/${UsuariosIntegration}"
+
+  # Actualizar
+  UsuariosRutaPutUsuariosId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "PUT /usuarios/{id}"
+      Target: !Sub "integrations/${UsuariosIntegration}"
+
+  # Eliminar
+  UsuariosRutaDeleteUsuariosId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "DELETE /usuarios/{id}"
+      Target: !Sub "integrations/${UsuariosIntegration}"
+
+  # Iniciar sesion
+  UsuariosLoginRutaPostLogin:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "POST /auth/login"
+      Target: !Sub "integrations/${UsuariosIntegration}"
+
+  UsuariosPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref UsuariosFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+  # ---------------------------------------------------------------------------
+  # Agencias: AgenciaDto: CRUD de agencias
+  # Rutas: GET|POST /agencias, GET|PUT|DELETE /agencias/{id}
+  # ---------------------------------------------------------------------------
+  AgenciasRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: AccesoTablaAgencias
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource:
+                  - Fn::ImportValue: !Sub "${DatosStackName}-AgenciasTableArn"
+                  - !Sub
+                    - "${TablaArn}/index/*"
+                    - TablaArn:
+                        Fn::ImportValue: !Sub "${DatosStackName}-AgenciasTableArn"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  AgenciasLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${Proyecto}-${Entorno}-agencias"
+      RetentionInDays: !Ref DiasRetencionLogs
+
+  AgenciasFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: AgenciasLogGroup
+    Properties:
+      FunctionName: !Sub "${Proyecto}-${Entorno}-agencias"
+      Description: "AgenciaDto: CRUD de agencias"
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: app.lambda_handler
+      # Ruta local: "aws cloudformation package" la sube a S3 y la reemplaza.
+      Code: ../lambdas/agencias
+      MemorySize: 256
+      Timeout: 10
+      Role: !GetAtt AgenciasRole.Arn
+      Environment:
+        Variables:
+          TABLE_NAME:
+            Fn::ImportValue: !Sub "${DatosStackName}-AgenciasTable"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  AgenciasIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt AgenciasFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  # Listar
+  AgenciasRutaGetAgencias:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /agencias"
+      Target: !Sub "integrations/${AgenciasIntegration}"
+
+  # Crear
+  AgenciasRutaPostAgencias:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "POST /agencias"
+      Target: !Sub "integrations/${AgenciasIntegration}"
+
+  # Buscar por id
+  AgenciasRutaGetAgenciasId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /agencias/{id}"
+      Target: !Sub "integrations/${AgenciasIntegration}"
+
+  # Actualizar
+  AgenciasRutaPutAgenciasId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "PUT /agencias/{id}"
+      Target: !Sub "integrations/${AgenciasIntegration}"
+
+  # Eliminar
+  AgenciasRutaDeleteAgenciasId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "DELETE /agencias/{id}"
+      Target: !Sub "integrations/${AgenciasIntegration}"
+
+  AgenciasPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref AgenciasFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+  # ---------------------------------------------------------------------------
+  # Envios: EnvioDto: CRUD y seguimiento de envios
+  # Rutas: GET|POST /envios, GET|PUT|DELETE /envios/{id}
+  # ---------------------------------------------------------------------------
+  EnviosRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: AccesoTablaEnvios
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource:
+                  - Fn::ImportValue: !Sub "${DatosStackName}-EnviosTableArn"
+                  - !Sub
+                    - "${TablaArn}/index/*"
+                    - TablaArn:
+                        Fn::ImportValue: !Sub "${DatosStackName}-EnviosTableArn"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  EnviosLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${Proyecto}-${Entorno}-envios"
+      RetentionInDays: !Ref DiasRetencionLogs
+
+  EnviosFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: EnviosLogGroup
+    Properties:
+      FunctionName: !Sub "${Proyecto}-${Entorno}-envios"
+      Description: "EnvioDto: CRUD y seguimiento de envios"
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: app.lambda_handler
+      # Ruta local: "aws cloudformation package" la sube a S3 y la reemplaza.
+      Code: ../lambdas/envios
+      MemorySize: 256
+      Timeout: 10
+      Role: !GetAtt EnviosRole.Arn
+      Environment:
+        Variables:
+          TABLE_NAME:
+            Fn::ImportValue: !Sub "${DatosStackName}-EnviosTable"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  EnviosIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt EnviosFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  # Listar
+  EnviosRutaGetEnvios:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /envios"
+      Target: !Sub "integrations/${EnviosIntegration}"
+
+  # Crear
+  EnviosRutaPostEnvios:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "POST /envios"
+      Target: !Sub "integrations/${EnviosIntegration}"
+
+  # Buscar por id
+  EnviosRutaGetEnviosId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /envios/{id}"
+      Target: !Sub "integrations/${EnviosIntegration}"
+
+  # Actualizar
+  EnviosRutaPutEnviosId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "PUT /envios/{id}"
+      Target: !Sub "integrations/${EnviosIntegration}"
+
+  # Eliminar
+  EnviosRutaDeleteEnviosId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "DELETE /envios/{id}"
+      Target: !Sub "integrations/${EnviosIntegration}"
+
+  EnviosPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref EnviosFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+  # ---------------------------------------------------------------------------
+  # PreRegistros: PreRegistroDto: CRUD de pre-registros (24 h)
+  # Rutas: GET|POST /preregistros, GET|PUT|DELETE /preregistros/{id}
+  # ---------------------------------------------------------------------------
+  PreRegistrosRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: AccesoTablaPreRegistros
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource:
+                  - Fn::ImportValue: !Sub "${DatosStackName}-PreRegistrosTableArn"
+                  - !Sub
+                    - "${TablaArn}/index/*"
+                    - TablaArn:
+                        Fn::ImportValue: !Sub "${DatosStackName}-PreRegistrosTableArn"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  PreRegistrosLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${Proyecto}-${Entorno}-preregistros"
+      RetentionInDays: !Ref DiasRetencionLogs
+
+  PreRegistrosFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: PreRegistrosLogGroup
+    Properties:
+      FunctionName: !Sub "${Proyecto}-${Entorno}-preregistros"
+      Description: "PreRegistroDto: CRUD de pre-registros (24 h)"
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: app.lambda_handler
+      # Ruta local: "aws cloudformation package" la sube a S3 y la reemplaza.
+      Code: ../lambdas/preregistros
+      MemorySize: 256
+      Timeout: 10
+      Role: !GetAtt PreRegistrosRole.Arn
+      Environment:
+        Variables:
+          TABLE_NAME:
+            Fn::ImportValue: !Sub "${DatosStackName}-PreRegistrosTable"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  PreRegistrosIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt PreRegistrosFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  # Listar
+  PreRegistrosRutaGetPreregistros:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /preregistros"
+      Target: !Sub "integrations/${PreRegistrosIntegration}"
+
+  # Crear
+  PreRegistrosRutaPostPreregistros:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "POST /preregistros"
+      Target: !Sub "integrations/${PreRegistrosIntegration}"
+
+  # Buscar por id
+  PreRegistrosRutaGetPreregistrosId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /preregistros/{id}"
+      Target: !Sub "integrations/${PreRegistrosIntegration}"
+
+  # Actualizar
+  PreRegistrosRutaPutPreregistrosId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "PUT /preregistros/{id}"
+      Target: !Sub "integrations/${PreRegistrosIntegration}"
+
+  # Eliminar
+  PreRegistrosRutaDeletePreregistrosId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "DELETE /preregistros/{id}"
+      Target: !Sub "integrations/${PreRegistrosIntegration}"
+
+  PreRegistrosPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref PreRegistrosFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+  # ---------------------------------------------------------------------------
+  # Recepciones: RecepcionDto: recepcion de carga en agencia
+  # Rutas: GET|POST /recepciones, GET|PUT|DELETE /recepciones/{id}
+  # ---------------------------------------------------------------------------
+  RecepcionesRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: AccesoTablaRecepciones
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource:
+                  - Fn::ImportValue: !Sub "${DatosStackName}-RecepcionesTableArn"
+                  - !Sub
+                    - "${TablaArn}/index/*"
+                    - TablaArn:
+                        Fn::ImportValue: !Sub "${DatosStackName}-RecepcionesTableArn"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  RecepcionesLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${Proyecto}-${Entorno}-recepciones"
+      RetentionInDays: !Ref DiasRetencionLogs
+
+  RecepcionesFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: RecepcionesLogGroup
+    Properties:
+      FunctionName: !Sub "${Proyecto}-${Entorno}-recepciones"
+      Description: "RecepcionDto: recepcion de carga en agencia"
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: app.lambda_handler
+      # Ruta local: "aws cloudformation package" la sube a S3 y la reemplaza.
+      Code: ../lambdas/recepciones
+      MemorySize: 256
+      Timeout: 10
+      Role: !GetAtt RecepcionesRole.Arn
+      Environment:
+        Variables:
+          TABLE_NAME:
+            Fn::ImportValue: !Sub "${DatosStackName}-RecepcionesTable"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  RecepcionesIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt RecepcionesFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  # Listar
+  RecepcionesRutaGetRecepciones:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /recepciones"
+      Target: !Sub "integrations/${RecepcionesIntegration}"
+
+  # Crear
+  RecepcionesRutaPostRecepciones:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "POST /recepciones"
+      Target: !Sub "integrations/${RecepcionesIntegration}"
+
+  # Buscar por id
+  RecepcionesRutaGetRecepcionesId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /recepciones/{id}"
+      Target: !Sub "integrations/${RecepcionesIntegration}"
+
+  # Actualizar
+  RecepcionesRutaPutRecepcionesId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "PUT /recepciones/{id}"
+      Target: !Sub "integrations/${RecepcionesIntegration}"
+
+  # Eliminar
+  RecepcionesRutaDeleteRecepcionesId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "DELETE /recepciones/{id}"
+      Target: !Sub "integrations/${RecepcionesIntegration}"
+
+  RecepcionesPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref RecepcionesFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+  # ---------------------------------------------------------------------------
+  # Cotizaciones: CotizacionDto: calculo y CRUD de cotizaciones
+  # Rutas: GET|POST /cotizaciones, GET|PUT|DELETE /cotizaciones/{id}
+  # ---------------------------------------------------------------------------
+  CotizacionesRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: AccesoTablaCotizaciones
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource:
+                  - Fn::ImportValue: !Sub "${DatosStackName}-CotizacionesTableArn"
+                  - !Sub
+                    - "${TablaArn}/index/*"
+                    - TablaArn:
+                        Fn::ImportValue: !Sub "${DatosStackName}-CotizacionesTableArn"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  CotizacionesLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${Proyecto}-${Entorno}-cotizaciones"
+      RetentionInDays: !Ref DiasRetencionLogs
+
+  CotizacionesFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: CotizacionesLogGroup
+    Properties:
+      FunctionName: !Sub "${Proyecto}-${Entorno}-cotizaciones"
+      Description: "CotizacionDto: calculo y CRUD de cotizaciones"
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: app.lambda_handler
+      # Ruta local: "aws cloudformation package" la sube a S3 y la reemplaza.
+      Code: ../lambdas/cotizaciones
+      MemorySize: 256
+      Timeout: 10
+      Role: !GetAtt CotizacionesRole.Arn
+      Environment:
+        Variables:
+          TABLE_NAME:
+            Fn::ImportValue: !Sub "${DatosStackName}-CotizacionesTable"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  CotizacionesIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt CotizacionesFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  # Listar
+  CotizacionesRutaGetCotizaciones:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /cotizaciones"
+      Target: !Sub "integrations/${CotizacionesIntegration}"
+
+  # Crear
+  CotizacionesRutaPostCotizaciones:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "POST /cotizaciones"
+      Target: !Sub "integrations/${CotizacionesIntegration}"
+
+  # Buscar por id
+  CotizacionesRutaGetCotizacionesId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /cotizaciones/{id}"
+      Target: !Sub "integrations/${CotizacionesIntegration}"
+
+  # Actualizar
+  CotizacionesRutaPutCotizacionesId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "PUT /cotizaciones/{id}"
+      Target: !Sub "integrations/${CotizacionesIntegration}"
+
+  # Eliminar
+  CotizacionesRutaDeleteCotizacionesId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "DELETE /cotizaciones/{id}"
+      Target: !Sub "integrations/${CotizacionesIntegration}"
+
+  CotizacionesPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref CotizacionesFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+  # ---------------------------------------------------------------------------
+  # Evidencias: EvidenciaDto: metadatos en DynamoDB y archivos en S3
+  # Rutas: GET|POST /preregistros/{id}/evidencias, GET|PUT|DELETE /preregistros/{id}/evidencias/{evidenciaId}
+  # ---------------------------------------------------------------------------
+  EvidenciasRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: AccesoTablaEvidencias
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource:
+                  - Fn::ImportValue: !Sub "${DatosStackName}-EvidenciasTableArn"
+                  - !Sub
+                    - "${TablaArn}/index/*"
+                    - TablaArn:
+                        Fn::ImportValue: !Sub "${DatosStackName}-EvidenciasTableArn"
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                  - s3:DeleteObject
+                Resource: !Sub
+                  - "${BucketArn}/evidencias/*"
+                  - BucketArn:
+                      Fn::ImportValue: !Sub "${DatosStackName}-EvidenciasBucketArn"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  EvidenciasLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${Proyecto}-${Entorno}-evidencias"
+      RetentionInDays: !Ref DiasRetencionLogs
+
+  EvidenciasFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: EvidenciasLogGroup
+    Properties:
+      FunctionName: !Sub "${Proyecto}-${Entorno}-evidencias"
+      Description: "EvidenciaDto: metadatos en DynamoDB y archivos en S3"
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: app.lambda_handler
+      # Ruta local: "aws cloudformation package" la sube a S3 y la reemplaza.
+      Code: ../lambdas/evidencias
+      MemorySize: 256
+      Timeout: 10
+      Role: !GetAtt EvidenciasRole.Arn
+      Environment:
+        Variables:
+          TABLE_NAME:
+            Fn::ImportValue: !Sub "${DatosStackName}-EvidenciasTable"
+          BUCKET_NAME:
+            Fn::ImportValue: !Sub "${DatosStackName}-EvidenciasBucket"
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+
+  EvidenciasIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt EvidenciasFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  # Listar
+  EvidenciasRutaGetPreregistrosIdEvidencias:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /preregistros/{id}/evidencias"
+      Target: !Sub "integrations/${EvidenciasIntegration}"
+
+  # Crear
+  EvidenciasRutaPostPreregistrosIdEvidencias:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "POST /preregistros/{id}/evidencias"
+      Target: !Sub "integrations/${EvidenciasIntegration}"
+
+  # Buscar por id
+  EvidenciasRutaGetPreregistrosIdEvidenciasEvidenciaId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /preregistros/{id}/evidencias/{evidenciaId}"
+      Target: !Sub "integrations/${EvidenciasIntegration}"
+
+  # Actualizar
+  EvidenciasRutaPutPreregistrosIdEvidenciasEvidenciaId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "PUT /preregistros/{id}/evidencias/{evidenciaId}"
+      Target: !Sub "integrations/${EvidenciasIntegration}"
+
+  # Eliminar
+  EvidenciasRutaDeletePreregistrosIdEvidenciasEvidenciaId:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "DELETE /preregistros/{id}/evidencias/{evidenciaId}"
+      Target: !Sub "integrations/${EvidenciasIntegration}"
+
+  EvidenciasPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref EvidenciasFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+Outputs:
+  ApiUrl:
+    Description: URL base de la API (usar como base URL en Retrofit)
+    Value: !GetAtt HttpApi.ApiEndpoint
+    Export: { Name: !Sub "${AWS::StackName}-ApiUrl" }
+  UsuariosFunctionArn:
+    Value: !GetAtt UsuariosFunction.Arn
+  AgenciasFunctionArn:
+    Value: !GetAtt AgenciasFunction.Arn
+  EnviosFunctionArn:
+    Value: !GetAtt EnviosFunction.Arn
+  PreRegistrosFunctionArn:
+    Value: !GetAtt PreRegistrosFunction.Arn
+  RecepcionesFunctionArn:
+    Value: !GetAtt RecepcionesFunction.Arn
+  CotizacionesFunctionArn:
+    Value: !GetAtt CotizacionesFunction.Arn
+  EvidenciasFunctionArn:
+    Value: !GetAtt EvidenciasFunction.Arn

@@ -1,0 +1,390 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Expreso Marvisur (app_minerva) - Tablas DynamoDB de la capa de datos y bucket S3
+  de archivos de evidencia.
+  Cada tabla corresponde a un DTO de app/src/main/java/com/movil/app_minerva/data/remote/dto.
+  Los objetos anidados (PersonaDto, CargaDto, EventoDto, RastreoDto, PuntoControlDto)
+  se guardan como atributos Map/List dentro del item padre; DynamoDB solo exige declarar
+  los atributos que forman claves o indices.
+
+Parameters:
+  Proyecto:
+    Type: String
+    Default: minerva
+    AllowedPattern: "^[a-z][a-z0-9-]{1,20}$"
+    Description: Prefijo de los nombres de tabla.
+  Entorno:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, qa, prod]
+    Description: Entorno de despliegue. En prod se activa la proteccion contra borrado, PITR y versionado S3.
+  DiasHastaAccesoInfrecuente:
+    Type: Number
+    Default: 90
+    MinValue: 30
+    Description: Dias tras los cuales las evidencias pasan a S3 Standard-IA (minimo 30 que exige S3).
+
+Conditions:
+  EsProduccion: !Equals [!Ref Entorno, prod]
+
+Resources:
+
+  # ---------------------------------------------------------------------------
+  # UsuarioDto  (POST auth/login, POST auth/registro)
+  # Clientes y asesores. El login busca por numeroDocumento o por correo.
+  # ---------------------------------------------------------------------------
+  UsuariosTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${Proyecto}-${Entorno}-usuarios"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: id, AttributeType: S }
+        - { AttributeName: numeroDocumento, AttributeType: S }
+        - { AttributeName: correo, AttributeType: S }
+      KeySchema:
+        - { AttributeName: id, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: DocumentoIndex
+          KeySchema:
+            - { AttributeName: numeroDocumento, KeyType: HASH }
+          Projection: { ProjectionType: ALL }
+        - IndexName: CorreoIndex
+          KeySchema:
+            - { AttributeName: correo, KeyType: HASH }
+          Projection: { ProjectionType: ALL }
+      SSESpecification: { SSEEnabled: true }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [EsProduccion, true, false]
+      DeletionProtectionEnabled: !If [EsProduccion, true, false]
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+        - { Key: Dto, Value: UsuarioDto }
+
+  # ---------------------------------------------------------------------------
+  # AgenciaDto  (GET agencias?departamento=, GET departamentos)
+  # ---------------------------------------------------------------------------
+  AgenciasTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${Proyecto}-${Entorno}-agencias"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: id, AttributeType: S }
+        - { AttributeName: departamento, AttributeType: S }
+        - { AttributeName: nombre, AttributeType: S }
+      KeySchema:
+        - { AttributeName: id, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: DepartamentoIndex
+          KeySchema:
+            - { AttributeName: departamento, KeyType: HASH }
+            - { AttributeName: nombre, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      SSESpecification: { SSEEnabled: true }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [EsProduccion, true, false]
+      DeletionProtectionEnabled: !If [EsProduccion, true, false]
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+        - { Key: Dto, Value: AgenciaDto }
+
+  # ---------------------------------------------------------------------------
+  # EnvioDto  (GET envios, GET envios/{guia})
+  # Incluye remitente/destinatario (PersonaDto), carga (CargaDto), eventos
+  # (List<EventoDto>) y rastreo (RastreoDto con List<PuntoControlDto>).
+  # Atributos planos adicionales para indexar: remitenteDocumento,
+  # destinatarioDocumento y fechaRegistro (ISO-8601).
+  # ---------------------------------------------------------------------------
+  EnviosTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${Proyecto}-${Entorno}-envios"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: guia, AttributeType: S }
+        - { AttributeName: remitenteDocumento, AttributeType: S }
+        - { AttributeName: destinatarioDocumento, AttributeType: S }
+        - { AttributeName: fechaRegistro, AttributeType: S }
+        - { AttributeName: codigoPreRegistro, AttributeType: S }
+      KeySchema:
+        - { AttributeName: guia, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: RemitenteFechaIndex
+          KeySchema:
+            - { AttributeName: remitenteDocumento, KeyType: HASH }
+            - { AttributeName: fechaRegistro, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: DestinatarioFechaIndex
+          KeySchema:
+            - { AttributeName: destinatarioDocumento, KeyType: HASH }
+            - { AttributeName: fechaRegistro, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: PreRegistroIndex
+          KeySchema:
+            - { AttributeName: codigoPreRegistro, KeyType: HASH }
+          Projection: { ProjectionType: KEYS_ONLY }
+      # Flujo de cambios para notificar al destinatario (SMS/WhatsApp) cuando cambia el estado.
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+      SSESpecification: { SSEEnabled: true }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [EsProduccion, true, false]
+      DeletionProtectionEnabled: !If [EsProduccion, true, false]
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+        - { Key: Dto, Value: EnvioDto }
+
+  # ---------------------------------------------------------------------------
+  # PreRegistroDto  (POST preregistros, GET preregistros/{codigo})
+  # Vigencia de 24 h: el atributo expiraEn (epoch en segundos) activa el TTL.
+  # ---------------------------------------------------------------------------
+  PreRegistrosTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${Proyecto}-${Entorno}-preregistros"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: codigo, AttributeType: S }
+        - { AttributeName: remitenteDocumento, AttributeType: S }
+        - { AttributeName: generadoEn, AttributeType: S }
+      KeySchema:
+        - { AttributeName: codigo, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: RemitenteFechaIndex
+          KeySchema:
+            - { AttributeName: remitenteDocumento, KeyType: HASH }
+            - { AttributeName: generadoEn, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      TimeToLiveSpecification:
+        AttributeName: expiraEn
+        Enabled: true
+      SSESpecification: { SSEEnabled: true }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [EsProduccion, true, false]
+      DeletionProtectionEnabled: !If [EsProduccion, true, false]
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+        - { Key: Dto, Value: PreRegistroDto }
+
+  # ---------------------------------------------------------------------------
+  # RecepcionDto  (POST recepciones)
+  # AgenciaFechaIndex permite armar ResumenAgenciaDto (envios recepcionados hoy
+  # por agencia) sin una tabla propia.
+  # ---------------------------------------------------------------------------
+  RecepcionesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${Proyecto}-${Entorno}-recepciones"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: guia, AttributeType: S }
+        - { AttributeName: codigoPreRegistro, AttributeType: S }
+        - { AttributeName: agenciaOrigenId, AttributeType: S }
+        - { AttributeName: fechaHora, AttributeType: S }
+      KeySchema:
+        - { AttributeName: guia, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: PreRegistroIndex
+          KeySchema:
+            - { AttributeName: codigoPreRegistro, KeyType: HASH }
+          Projection: { ProjectionType: ALL }
+        - IndexName: AgenciaFechaIndex
+          KeySchema:
+            - { AttributeName: agenciaOrigenId, KeyType: HASH }
+            - { AttributeName: fechaHora, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      SSESpecification: { SSEEnabled: true }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [EsProduccion, true, false]
+      DeletionProtectionEnabled: !If [EsProduccion, true, false]
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+        - { Key: Dto, Value: RecepcionDto }
+
+  # ---------------------------------------------------------------------------
+  # CotizacionDto  (POST cotizaciones)
+  # Cotizaciones referenciales; se depuran solas con TTL (expiraEn).
+  # ---------------------------------------------------------------------------
+  CotizacionesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${Proyecto}-${Entorno}-cotizaciones"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: codigo, AttributeType: S }
+      KeySchema:
+        - { AttributeName: codigo, KeyType: HASH }
+      TimeToLiveSpecification:
+        AttributeName: expiraEn
+        Enabled: true
+      SSESpecification: { SSEEnabled: true }
+      DeletionProtectionEnabled: !If [EsProduccion, true, false]
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+        - { Key: Dto, Value: CotizacionDto }
+
+  # ---------------------------------------------------------------------------
+  # EvidenciaDto  (GET/POST preregistros/{codigo}/evidencias)
+  # Varias evidencias por pre-registro: clave compuesta codigoPreRegistro + id.
+  # Guarda solo metadatos; el archivo (foto/video) vive en EvidenciasBucket bajo
+  # la clave  evidencias/{codigoPreRegistro}/{id}.{jpg|png|mp4}  (atributo s3Key).
+  # ---------------------------------------------------------------------------
+  EvidenciasTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${Proyecto}-${Entorno}-evidencias"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: codigoPreRegistro, AttributeType: S }
+        - { AttributeName: id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: codigoPreRegistro, KeyType: HASH }
+        - { AttributeName: id, KeyType: RANGE }
+      SSESpecification: { SSEEnabled: true }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [EsProduccion, true, false]
+      DeletionProtectionEnabled: !If [EsProduccion, true, false]
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+        - { Key: Dto, Value: EvidenciaDto }
+
+  # ---------------------------------------------------------------------------
+  # Archivos de evidencia (fotos JPG/PNG y videos MP4 de max. 15 s).
+  # Privado: la app sube y descarga con URLs prefirmadas que genera el backend.
+  # ---------------------------------------------------------------------------
+  EvidenciasBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      # El nombre de un bucket es global: se agrega el ID de cuenta para hacerlo unico.
+      BucketName: !Sub "${Proyecto}-${Entorno}-evidencias-${AWS::AccountId}"
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: true
+      VersioningConfiguration:
+        Status: !If [EsProduccion, Enabled, Suspended]
+      LifecycleConfiguration:
+        Rules:
+          - Id: AbortarSubidasIncompletas
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+          - Id: EvidenciasAAccesoInfrecuente
+            Status: Enabled
+            Prefix: evidencias/
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: !Ref DiasHastaAccesoInfrecuente
+          - Id: EliminarVersionesAnteriores
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+      Tags:
+        - { Key: Proyecto, Value: !Ref Proyecto }
+        - { Key: Entorno, Value: !Ref Entorno }
+        - { Key: Dto, Value: EvidenciaDto }
+
+  # Rechaza cualquier acceso que no use HTTPS.
+  EvidenciasBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref EvidenciasBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: SoloHTTPS
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt EvidenciasBucket.Arn
+              - !Sub "${EvidenciasBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+Outputs:
+  UsuariosTableName:
+    Value: !Ref UsuariosTable
+    Export: { Name: !Sub "${AWS::StackName}-UsuariosTable" }
+  UsuariosTableArn:
+    Value: !GetAtt UsuariosTable.Arn
+    Export: { Name: !Sub "${AWS::StackName}-UsuariosTableArn" }
+  AgenciasTableName:
+    Value: !Ref AgenciasTable
+    Export: { Name: !Sub "${AWS::StackName}-AgenciasTable" }
+  AgenciasTableArn:
+    Value: !GetAtt AgenciasTable.Arn
+    Export: { Name: !Sub "${AWS::StackName}-AgenciasTableArn" }
+  EnviosTableName:
+    Value: !Ref EnviosTable
+    Export: { Name: !Sub "${AWS::StackName}-EnviosTable" }
+  EnviosTableArn:
+    Value: !GetAtt EnviosTable.Arn
+    Export: { Name: !Sub "${AWS::StackName}-EnviosTableArn" }
+  EnviosStreamArn:
+    Value: !GetAtt EnviosTable.StreamArn
+    Export: { Name: !Sub "${AWS::StackName}-EnviosStreamArn" }
+  PreRegistrosTableName:
+    Value: !Ref PreRegistrosTable
+    Export: { Name: !Sub "${AWS::StackName}-PreRegistrosTable" }
+  PreRegistrosTableArn:
+    Value: !GetAtt PreRegistrosTable.Arn
+    Export: { Name: !Sub "${AWS::StackName}-PreRegistrosTableArn" }
+  RecepcionesTableName:
+    Value: !Ref RecepcionesTable
+    Export: { Name: !Sub "${AWS::StackName}-RecepcionesTable" }
+  RecepcionesTableArn:
+    Value: !GetAtt RecepcionesTable.Arn
+    Export: { Name: !Sub "${AWS::StackName}-RecepcionesTableArn" }
+  CotizacionesTableName:
+    Value: !Ref CotizacionesTable
+    Export: { Name: !Sub "${AWS::StackName}-CotizacionesTable" }
+  CotizacionesTableArn:
+    Value: !GetAtt CotizacionesTable.Arn
+    Export: { Name: !Sub "${AWS::StackName}-CotizacionesTableArn" }
+  EvidenciasTableName:
+    Value: !Ref EvidenciasTable
+    Export: { Name: !Sub "${AWS::StackName}-EvidenciasTable" }
+  EvidenciasTableArn:
+    Value: !GetAtt EvidenciasTable.Arn
+    Export: { Name: !Sub "${AWS::StackName}-EvidenciasTableArn" }
+  EvidenciasBucketName:
+    Value: !Ref EvidenciasBucket
+    Export: { Name: !Sub "${AWS::StackName}-EvidenciasBucket" }
+  EvidenciasBucketArn:
+    Value: !GetAtt EvidenciasBucket.Arn
+    Export: { Name: !Sub "${AWS::StackName}-EvidenciasBucketArn" }

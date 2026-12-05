@@ -8,6 +8,7 @@ data class ApiResponseDto<T>(
 )
 
 /** Devuelve la data o lanza la excepción con el mensaje del servidor. */
+
 fun <T> ApiResponseDto<T>.requireData(): T {
     if (success && data != null) return data
     throw Exception(message ?: "Error en la respuesta del servidor")

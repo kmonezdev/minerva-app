@@ -5,37 +5,63 @@ import com.movil.app_minerva.data.remote.dto.CotizacionDto
 import com.movil.app_minerva.data.remote.dto.CotizacionRequestDto
 import com.movil.app_minerva.data.remote.dto.EnvioDto
 import com.movil.app_minerva.data.remote.dto.EvidenciaDto
+import com.movil.app_minerva.data.remote.dto.ListaDto
 import com.movil.app_minerva.data.remote.dto.PreRegistroDto
 import com.movil.app_minerva.data.remote.dto.PreRegistroRequestDto
 import com.movil.app_minerva.data.remote.dto.RecepcionDto
 import com.movil.app_minerva.data.remote.dto.RecepcionRequestDto
+import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface EnvioApiService {
+
+    // --- Lambda minerva-{entorno}-envios ---
     @GET("envios")
-    suspend fun getMisEnvios(): ApiResponseDto<List<EnvioDto>>
+    suspend fun getEnvios(
+        @Query("remitenteDocumento") remitenteDocumento: String? = null,
+        @Query("destinatarioDocumento") destinatarioDocumento: String? = null
+    ): ApiResponseDto<ListaDto<EnvioDto>>
 
     @GET("envios/{guia}")
     suspend fun getEnvio(@Path("guia") guia: String): ApiResponseDto<EnvioDto>
 
+    @POST("envios")
+    suspend fun crearEnvio(@Body envio: EnvioDto): ApiResponseDto<EnvioDto>
+
+    // --- Lambda minerva-{entorno}-cotizaciones ---
     @POST("cotizaciones")
     suspend fun cotizar(@Body request: CotizacionRequestDto): ApiResponseDto<CotizacionDto>
 
+    // --- Lambda minerva-{entorno}-preregistros ---
     @POST("preregistros")
     suspend fun crearPreRegistro(@Body request: PreRegistroRequestDto): ApiResponseDto<PreRegistroDto>
 
     @GET("preregistros/{codigo}")
     suspend fun getPreRegistro(@Path("codigo") codigo: String): ApiResponseDto<PreRegistroDto>
 
-    @POST("recepciones")
-    suspend fun confirmarRecepcion(@Body request: RecepcionRequestDto): ApiResponseDto<RecepcionDto>
+    @PUT("preregistros/{codigo}")
+    suspend fun actualizarPreRegistro(@Path("codigo") codigo: String, @Body preRegistro: PreRegistroDto): ApiResponseDto<PreRegistroDto>
 
+    // --- Lambda minerva-{entorno}-recepciones ---
+    @POST("recepciones")
+    suspend fun crearRecepcion(@Body request: RecepcionRequestDto): ApiResponseDto<RecepcionDto>
+
+    @GET("recepciones")
+    suspend fun getRecepciones(): ApiResponseDto<ListaDto<RecepcionDto>>
+
+    // --- Lambda minerva-{entorno}-evidencias ---
     @GET("preregistros/{codigo}/evidencias")
-    suspend fun getEvidencias(@Path("codigo") codigo: String): ApiResponseDto<List<EvidenciaDto>>
+    suspend fun getEvidencias(@Path("codigo") codigo: String): ApiResponseDto<ListaDto<EvidenciaDto>>
 
     @POST("preregistros/{codigo}/evidencias")
-    suspend fun guardarEvidencias(@Path("codigo") codigo: String, @Body evidencias: List<EvidenciaDto>): ApiResponseDto<Boolean>
+    suspend fun crearEvidencia(@Path("codigo") codigo: String, @Body evidencia: EvidenciaDto): ApiResponseDto<EvidenciaDto>
+
+    @DELETE("preregistros/{codigo}/evidencias/{id}")
+    suspend fun eliminarEvidencia(@Path("codigo") codigo: String, @Path("id") id: String): Response<Unit>
 }

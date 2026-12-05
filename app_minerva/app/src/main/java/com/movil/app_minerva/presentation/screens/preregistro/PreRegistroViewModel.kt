@@ -11,6 +11,7 @@ import com.movil.app_minerva.domain.model.TipoBulto
 import com.movil.app_minerva.domain.model.TipoDocumento
 import com.movil.app_minerva.domain.usecase.CrearPreRegistroUseCase
 import com.movil.app_minerva.domain.usecase.GetAgenciasUseCase
+import com.movil.app_minerva.domain.usecase.GetUsuarioActualUseCase
 import com.movil.app_minerva.presentation.event.UiEventBus
 import com.movil.app_minerva.presentation.navigation.RutasNav
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,6 +30,7 @@ class PreRegistroViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getAgencias: GetAgenciasUseCase,
     private val crearPreRegistro: CrearPreRegistroUseCase,
+    private val getUsuarioActual: GetUsuarioActualUseCase,
     private val eventBus: UiEventBus
 ) : ViewModel() {
 
@@ -119,15 +121,24 @@ class PreRegistroViewModel @Inject constructor(
         val origen = estado.origen
         val destino = estado.destino
         if (!estado.paso2Valido || origen == null || destino == null) return
+        val usuario = getUsuarioActual().value ?: run {
+            avisar("Inicia sesión para generar el pre-registro")
+            return
+        }
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             crearPreRegistro(
                 SolicitudPreRegistro(
-                    origenId = origen.id,
-                    destinoId = destino.id,
+                    origen = origen,
+                    destino = destino,
+                    remitente = Persona(
+                        usuario.nombres.ifBlank { "Cliente ${usuario.numeroDocumento}" },
+                        usuario.tipoDocumento, usuario.numeroDocumento, usuario.telefono
+                    ),
                     destinatario = Persona(estado.nombres.trim(), estado.tipoDocumento, estado.numeroDocumento, estado.telefono),
                     carga = estado.carga(),
+                    montoEstimado = estado.montoEstimado,
                     modalidadPago = estado.modalidadPago
                 )
             ).onSuccess { pre ->

@@ -1,14 +1,5 @@
 package com.movil.app_minerva.domain.model
 
-enum class RolUsuario { CLIENTE, ASESOR }
-
-enum class TipoDocumento(val etiqueta: String, val longitud: Int) {
-    DNI("DNI", 8),
-    RUC("RUC", 11),
-    CE("CE", 9),
-    EMAIL("Email", 0);
-}
-
 data class Usuario(
     val id: String,
     val nombres: String,

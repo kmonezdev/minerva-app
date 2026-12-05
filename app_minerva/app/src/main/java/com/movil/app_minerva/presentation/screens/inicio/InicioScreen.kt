@@ -111,7 +111,7 @@ fun InicioScreen(
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text("PANEL PERSONAL", style = OverlineTextStyle, color = OnSurfaceVariant)
-                    Text("¡Hola, ${usuario?.nombres ?: "Cliente"}!", style = MaterialTheme.typography.headlineMedium, color = Charcoal)
+                    Text("¡Hola, ${usuario?.nombres?.ifBlank { null } ?: "Cliente"}!", style = MaterialTheme.typography.headlineMedium, color = Charcoal)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Cliente Particular", style = MaterialTheme.typography.titleSmall, color = MarvisurPrimary)
                         Text(
