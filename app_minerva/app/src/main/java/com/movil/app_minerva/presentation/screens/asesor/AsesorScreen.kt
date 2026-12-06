@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -63,6 +64,7 @@ import com.movil.app_minerva.ui.theme.SurfaceContainerLow
 fun AsesorScreen(
     onIniciarValidacion: () -> Unit,
     onBuscarCodigo: (String) -> Unit,
+    onGestionEnvios: () -> Unit,
     viewModel: AsesorViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -183,6 +185,18 @@ fun AsesorScreen(
                 modifier = Modifier.weight(1f),
                 badge = { uiState.resumen?.let { MetaBadge(it.proximoCamion, estilo = EstiloBadge.SUAVE) } }
             )
+        }
+        SectionCard(onClick = onGestionEnvios) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconoCaja(Icons.Default.LocalShipping, tamano = 44.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Despacho y entrega", style = MaterialTheme.typography.titleMedium, color = Charcoal)
+                    Text("Despachar carga, registrar llegadas y entregar al consignatario",
+                        style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Charcoal)
+            }
         }
         DispositivoCard(Icons.Default.Scale, "Báscula industrial conectada", "Calibración certificada: 0.00 kg tara lista") {
             Box(Modifier.size(10.dp).background(MarvisurPrimaryContainer, CircleShape))

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.movil.app_minerva.domain.usecase.GetEnvioUseCase
 import com.movil.app_minerva.domain.usecase.GetMisEnviosUseCase
+import com.movil.app_minerva.domain.usecase.GetMisPreRegistrosUseCase
 import com.movil.app_minerva.presentation.event.UiEventBus
 import com.movil.app_minerva.presentation.navigation.RutasNav
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,6 +19,7 @@ import javax.inject.Inject
 class SeguimientoViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getMisEnvios: GetMisEnviosUseCase,
+    private val getMisPreRegistros: GetMisPreRegistrosUseCase,
     private val getEnvio: GetEnvioUseCase,
     private val eventBus: UiEventBus
 ) : ViewModel() {
@@ -30,6 +32,7 @@ class SeguimientoViewModel @Inject constructor(
     fun cargarEnvios() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = it.envios.isEmpty()) }
+            getMisPreRegistros().onSuccess { pre -> _uiState.update { it.copy(preRegistros = pre) } }
             getMisEnvios()
                 .onSuccess { envios -> _uiState.update { it.copy(envios = envios, isLoading = false) } }
                 .onFailure { e ->

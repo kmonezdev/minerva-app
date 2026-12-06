@@ -1,10 +1,15 @@
 package com.movil.app_minerva.di
 
 import com.google.gson.Gson
+import android.content.Context
+import com.movil.app_minerva.data.local.ArchivoRepositoryImpl
+import com.movil.app_minerva.data.local.SesionLocal
+import com.movil.app_minerva.data.remote.ReintentoInterceptor
 import com.movil.app_minerva.data.remote.api.AgenciaApiService
 import com.movil.app_minerva.data.remote.api.AuthApiService
 import com.movil.app_minerva.data.remote.api.EnvioApiService
 import com.movil.app_minerva.domain.repository.AgenciaRepository
+import com.movil.app_minerva.domain.repository.ArchivoRepository
 import com.movil.app_minerva.domain.repository.AgenciaRepositoryImpl
 import com.movil.app_minerva.domain.repository.AuthRepository
 import com.movil.app_minerva.domain.repository.AuthRepositoryImpl
@@ -13,7 +18,9 @@ import com.movil.app_minerva.domain.repository.EnvioRepositoryImpl
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -40,10 +47,17 @@ object NetworkModule {
         return OkHttpClient.Builder()
             // Las Lambdas pueden tardar unos segundos en su primer arranque (cold start).
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            // Las redes móviles cortan en silencio las conexiones inactivas: no reutilizarlas
+            // pasados 20 s y, en HTTP/2, comprobar que sigan vivas.
+            .connectionPool(ConnectionPool(5, 20, TimeUnit.SECONDS))
+            .pingInterval(15, TimeUnit.SECONDS)
+            .addInterceptor(ReintentoInterceptor())
             .addInterceptor(HttpLoggingInterceptor().apply {
                 // BASIC: método, URL, código y tiempo. BODY expondría contraseñas en Logcat.
                 level = HttpLoggingInterceptor.Level.BASIC
+                // Las URLs prefirmadas de S3 llevan firma y credenciales temporales: no se escriben en Logcat.
+                redactQueryParams("X-Amz-Signature", "X-Amz-Security-Token", "X-Amz-Credential")
             })
             .build()
     }
@@ -93,7 +107,7 @@ object NetworkModule {
     // --- Repositorios ---
     @Provides
     @Singleton
-    fun provideAuthRepository(api: AuthApiService): AuthRepository = AuthRepositoryImpl(api)
+    fun provideAuthRepository(api: AuthApiService, sesion: SesionLocal): AuthRepository = AuthRepositoryImpl(api, sesion)
 
     @Provides
     @Singleton
@@ -101,5 +115,11 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideEnvioRepository(api: EnvioApiService): EnvioRepository = EnvioRepositoryImpl(api)
+    fun provideEnvioRepository(api: EnvioApiService, archivos: ArchivoRepository): EnvioRepository =
+        EnvioRepositoryImpl(api, archivos)
+
+    @Provides
+    @Singleton
+    fun provideArchivoRepository(@ApplicationContext context: Context, client: OkHttpClient): ArchivoRepository =
+        ArchivoRepositoryImpl(context, client)
 }

@@ -35,3 +35,20 @@ data class RastreoDto(
         puntosControl = puntosControl.orEmpty().map { it.toDomain() }
     )
 }
+
+fun Rastreo.toDto() = RastreoDto(
+    unidad = unidad,
+    placa = placa,
+    vehiculo = vehiculo,
+    conductor = conductor,
+    licencia = licencia,
+    telefonoConductor = telefonoConductor,
+    ubicacionActual = ubicacionActual,
+    velocidadKmh = velocidadKmh,
+    kmRestantes = kmRestantes,
+    horaEstimada = horaEstimada,
+    progreso = progreso,
+    temperatura = temperatura,
+    satelites = satelites,
+    puntosControl = puntosControl.map { it.toDto() }
+)

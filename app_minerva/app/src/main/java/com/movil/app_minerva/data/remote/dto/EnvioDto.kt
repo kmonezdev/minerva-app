@@ -45,3 +45,26 @@ data class EnvioDto(
         rastreo = rastreo?.toDomain()
     )
 }
+
+/** Cuerpo de PUT /envios/{guia} (cambios de estado del envío). */
+fun Envio.toDto() = EnvioDto(
+    guia = guia,
+    codigoPreRegistro = codigoPreRegistro,
+    pinRetiro = pinRetiro,
+    origen = origen.toDto(),
+    destino = destino.toDto(),
+    corredor = corredor,
+    estado = estado.name,
+    remitente = remitente.toDto(),
+    destinatario = destinatario.toDto(),
+    carga = carga.toDto(),
+    monto = monto,
+    modalidadPago = modalidadPago.name,
+    fechaSalida = fechaSalida,
+    llegadaEstimada = llegadaEstimada,
+    progreso = progreso,
+    ultimoReporte = ultimoReporte,
+    ubicacionActual = ubicacionActual,
+    eventos = eventos.map { it.toDto() },
+    rastreo = rastreo?.toDto()
+)

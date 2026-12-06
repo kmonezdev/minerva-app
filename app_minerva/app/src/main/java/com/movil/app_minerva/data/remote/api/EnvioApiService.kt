@@ -34,6 +34,9 @@ interface EnvioApiService {
     @POST("envios")
     suspend fun crearEnvio(@Body envio: EnvioDto): ApiResponseDto<EnvioDto>
 
+    @PUT("envios/{guia}")
+    suspend fun actualizarEnvio(@Path("guia") guia: String, @Body envio: EnvioDto): ApiResponseDto<EnvioDto>
+
     // --- Lambda minerva-{entorno}-cotizaciones ---
     @POST("cotizaciones")
     suspend fun cotizar(@Body request: CotizacionRequestDto): ApiResponseDto<CotizacionDto>
@@ -41,6 +44,10 @@ interface EnvioApiService {
     // --- Lambda minerva-{entorno}-preregistros ---
     @POST("preregistros")
     suspend fun crearPreRegistro(@Body request: PreRegistroRequestDto): ApiResponseDto<PreRegistroDto>
+
+    /** Pre-registros vigentes (no vencidos) del remitente. */
+    @GET("preregistros")
+    suspend fun getPreRegistros(@Query("remitenteDocumento") remitenteDocumento: String): ApiResponseDto<ListaDto<PreRegistroDto>>
 
     @GET("preregistros/{codigo}")
     suspend fun getPreRegistro(@Path("codigo") codigo: String): ApiResponseDto<PreRegistroDto>
@@ -58,6 +65,10 @@ interface EnvioApiService {
     // --- Lambda minerva-{entorno}-evidencias ---
     @GET("preregistros/{codigo}/evidencias")
     suspend fun getEvidencias(@Path("codigo") codigo: String): ApiResponseDto<ListaDto<EvidenciaDto>>
+
+    /** Incluye downloadUrl (URL prefirmada para ver el archivo). */
+    @GET("preregistros/{codigo}/evidencias/{id}")
+    suspend fun getEvidencia(@Path("codigo") codigo: String, @Path("id") id: String): ApiResponseDto<EvidenciaDto>
 
     @POST("preregistros/{codigo}/evidencias")
     suspend fun crearEvidencia(@Path("codigo") codigo: String, @Body evidencia: EvidenciaDto): ApiResponseDto<EvidenciaDto>

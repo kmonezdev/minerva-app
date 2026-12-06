@@ -9,6 +9,7 @@ import com.movil.app_minerva.domain.model.Persona
 import com.movil.app_minerva.domain.model.SolicitudPreRegistro
 import com.movil.app_minerva.domain.model.TipoBulto
 import com.movil.app_minerva.domain.model.TipoDocumento
+import com.movil.app_minerva.domain.usecase.AdjuntarEvidenciasBorradorUseCase
 import com.movil.app_minerva.domain.usecase.CrearPreRegistroUseCase
 import com.movil.app_minerva.domain.usecase.GetAgenciasUseCase
 import com.movil.app_minerva.domain.usecase.GetUsuarioActualUseCase
@@ -30,6 +31,7 @@ class PreRegistroViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getAgencias: GetAgenciasUseCase,
     private val crearPreRegistro: CrearPreRegistroUseCase,
+    private val adjuntarEvidenciasBorrador: AdjuntarEvidenciasBorradorUseCase,
     private val getUsuarioActual: GetUsuarioActualUseCase,
     private val eventBus: UiEventBus
 ) : ViewModel() {
@@ -37,7 +39,17 @@ class PreRegistroViewModel @Inject constructor(
     private val origenInicial: String? = savedStateHandle[RutasNav.ARG_ORIGEN]
     private val destinoInicial: String? = savedStateHandle[RutasNav.ARG_DESTINO]
 
-    private val _uiState = MutableStateFlow(PreRegistroUiState())
+    // Peso y medidas que vienen del cotizador (si se entra desde ahí).
+    private val _uiState = MutableStateFlow(
+        PreRegistroUiState().let { base ->
+            base.copy(
+                peso = savedStateHandle.get<String>(RutasNav.ARG_PESO) ?: base.peso,
+                largo = savedStateHandle.get<String>(RutasNav.ARG_LARGO) ?: base.largo,
+                ancho = savedStateHandle.get<String>(RutasNav.ARG_ANCHO) ?: base.ancho,
+                alto = savedStateHandle.get<String>(RutasNav.ARG_ALTO) ?: base.alto
+            )
+        }
+    )
     val uiState = _uiState.asStateFlow()
 
     init {
@@ -142,6 +154,10 @@ class PreRegistroViewModel @Inject constructor(
                     modalidadPago = estado.modalidadPago
                 )
             ).onSuccess { pre ->
+                // Las evidencias adjuntadas en el paso 2 se vinculan ahora al código real.
+                adjuntarEvidenciasBorrador(pre.codigo)
+                    .onSuccess { n -> if (n > 0) eventBus.mostrarMensaje("$n evidencia(s) vinculadas a ${pre.codigo}") }
+                    .onFailure { e -> eventBus.mostrarMensaje("Pre-registro generado, pero no se adjuntaron las evidencias: ${e.message}") }
                 _uiState.update { it.copy(isLoading = false, preRegistro = pre) }
                 onGenerado()
             }.onFailure { e ->

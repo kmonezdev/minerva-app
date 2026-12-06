@@ -26,7 +26,5 @@ data class ValidacionUiState(
         const val TARIFA_MINIMA = 12.0
         const val TARIFA_KG = 6.0
         const val RECARGO = 3.70
-        /** Código demostrativo que "lee" el escáner simulado. */
-        const val CODIGO_DEMO = "MVS-7K4P2Q"
     }
 }

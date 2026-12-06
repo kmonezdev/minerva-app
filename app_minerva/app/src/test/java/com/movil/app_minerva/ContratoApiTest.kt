@@ -29,7 +29,11 @@ import com.movil.app_minerva.domain.model.PreRegistro
 import com.movil.app_minerva.domain.model.SolicitudPreRegistro
 import com.movil.app_minerva.domain.model.TipoBulto
 import com.movil.app_minerva.domain.model.TipoDocumento
+import com.movil.app_minerva.domain.model.InfoArchivo
+import com.movil.app_minerva.domain.repository.ArchivoRepository
 import com.movil.app_minerva.domain.repository.EnvioRepositoryImpl
+import com.movil.app_minerva.domain.usecase.TransicionesEnvio
+import com.movil.app_minerva.domain.usecase.UnidadDespacho
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -64,19 +68,49 @@ class ContratoApiTest {
             ModalidadPago.PAGO_DESTINO, "", 24, EstadoEnvio.PRE_REGISTRADO)
 
         // Repositorio real con una API falsa: captura exactamente lo que se enviaría por Retrofit.
-        val repo = EnvioRepositoryImpl(ApiQueCaptura(capturas, preRegistro))
+        val repo = EnvioRepositoryImpl(ApiQueCaptura(capturas, preRegistro), ArchivosEnMemoria())
         repo.cotizar(lima, aqp, 5.0, 35, 25, 20).getOrThrow()
         repo.crearPreRegistro(
             SolicitudPreRegistro(lima, aqp, remitente, destinatario, carga, 44.0, ModalidadPago.PAGO_DESTINO)
         ).getOrThrow()
         repo.confirmarRecepcion(preRegistro, 4.8, 46.5, "Miguel Paredes (Ventanilla 04)").getOrThrow()
+        // Despacho: PUT /envios/{guia} con el envío en tránsito.
+        val envioCreado = (capturas["envio"] as EnvioDto).copy(pinRetiro = "1234").toDomain()
+        repo.actualizarEnvio(TransicionesEnvio.despachar(envioCreado, UnidadDespacho("Tracto T-402", "V7T-824", "Roberto Gómez"), "05 dic • 10:00")).getOrThrow()
         repo.guardarEvidencias("MVS-ABCD23", listOf(Evidencia("EV-local-1", "IMG_01_captura.jpg", 1.2, "Frente", "Legible"))).getOrThrow()
 
         capturas["registro"] = RegistroRequestDto("DNI", "45892189", "carlos@correo.com", "987654321", "clave123")
         capturas["login"] = LoginRequestDto("45892189", "clave123", "CLIENTE")
 
         File(dir, "solicitudes.json").writeText(gson.toJson(capturas))
-        assertEquals(setOf("cotizacion", "preregistro", "recepcion", "envio", "preregistroActualizado", "evidencia", "registro", "login"), capturas.keys)
+        assertEquals(setOf("cotizacion", "preregistro", "recepcion", "envio", "envioActualizado", "preregistroActualizado", "evidencia", "registro", "login"), capturas.keys)
+    }
+
+    @Test
+    fun siFallaLaSubidaAS3SeEliminaLaEvidencia() = runBlocking {
+        val capturas = mutableMapOf<String, Any>()
+        val pre = PreRegistro("MVS-ABCD23", lima, aqp, remitente, destinatario, carga, 44.0,
+            ModalidadPago.PAGO_DESTINO, "", 24, EstadoEnvio.PRE_REGISTRADO)
+        val subidas = mutableListOf<Triple<String, String, String>>()
+        val archivos = object : ArchivoRepository {
+            override suspend fun leerInfo(uri: String) = Result.failure<InfoArchivo>(UnsupportedOperationException())
+            override suspend fun subir(uri: String, uploadUrl: String, contentType: String): Result<Unit> {
+                subidas += Triple(uri, uploadUrl, contentType)
+                return Result.failure(IllegalStateException("S3 rechazó el archivo (HTTP 403)"))
+            }
+            override suspend fun miniatura(origen: String, esVideo: Boolean, ladoPx: Int) = Result.failure<ByteArray>(UnsupportedOperationException())
+        }
+        val repo = EnvioRepositoryImpl(ApiQueCaptura(capturas, pre), archivos)
+        val evidencia = Evidencia("LOCAL-1", "foto.jpg", 1.2, "Foto", "Pendiente", uriLocal = "content://media/picker/1")
+
+        val resultado = repo.guardarEvidencias("MVS-ABCD23", listOf(evidencia))
+
+        assertTrue(resultado.isFailure)
+        assertTrue(resultado.exceptionOrNull()!!.message!!.contains("No se pudo subir foto.jpg"))
+        // Se intentó subir con la URL y el tipo que devolvió la API...
+        assertEquals(listOf(Triple("content://media/picker/1", "https://s3/subida", "image/jpeg")), subidas)
+        // ...y al fallar se eliminó el registro creado para no dejarlo sin archivo.
+        assertEquals("EV-SERVIDOR", capturas["eliminada"])
     }
 
     @Test
@@ -117,6 +151,11 @@ class ContratoApiTest {
         val misEnvios = leer("misEnvios", object : TypeToken<ApiResponseDto<ListaDto<EnvioDto>>>() {}).data!!.items!!
         assertEquals(1, misEnvios.size)
 
+        val despachado = leer("envioDespachado", object : TypeToken<ApiResponseDto<EnvioDto>>() {}).data!!.toDomain()
+        assertEquals(EstadoEnvio.EN_TRANSITO, despachado.estado)
+        assertEquals("Tracto T-402", despachado.rastreo!!.unidad)
+        assertEquals(envio.pinRetiro, despachado.pinRetiro) // el servidor conserva el PIN
+
         val preAct = leer("preregistroActualizado", object : TypeToken<ApiResponseDto<PreRegistroDto>>() {}).data!!.toDomain()
         assertEquals(EstadoEnvio.RECEPCIONADO, preAct.estado)
 
@@ -151,12 +190,24 @@ class ContratoApiTest {
 
         override suspend fun getEvidencias(codigo: String) = ok(ListaDto<EvidenciaDto>(emptyList()))
         override suspend fun crearEvidencia(codigo: String, evidencia: EvidenciaDto) =
-            ok(evidencia).also { capturas["evidencia"] = evidencia }
+            ok(evidencia.copy(id = "EV-SERVIDOR", uploadUrl = "https://s3/subida", contentType = "image/jpeg"))
+                .also { capturas["evidencia"] = evidencia.copy(uploadUrl = null, contentType = null) }
 
-        override suspend fun eliminarEvidencia(codigo: String, id: String): Response<Unit> = Response.success(Unit)
+        override suspend fun eliminarEvidencia(codigo: String, id: String): Response<Unit> =
+            Response.success(Unit).also { capturas["eliminada"] = id }
         override suspend fun getEnvios(remitenteDocumento: String?, destinatarioDocumento: String?) = ok(ListaDto<EnvioDto>(emptyList()))
         override suspend fun getEnvio(guia: String) = ok(EnvioDto(guia, null, null, agencia, agencia, null, null, null, null, null, null, null, null, null, null, null, null))
         override suspend fun getPreRegistro(codigo: String) = ok(pre.toDto())
         override suspend fun getRecepciones() = ok(ListaDto<RecepcionDto>(emptyList()))
+        override suspend fun actualizarEnvio(guia: String, envio: EnvioDto) = ok(envio).also { capturas["envioActualizado"] = envio }
+        override suspend fun getPreRegistros(remitenteDocumento: String) = ok(ListaDto<PreRegistroDto>(emptyList()))
+        override suspend fun getEvidencia(codigo: String, id: String) = ok(EvidenciaDto(id, "a.jpg", 1.0, "", "", false))
+    }
+
+    /** Sin archivos reales en esta prueba: la evidencia de contrato no tiene uriLocal. */
+    private class ArchivosEnMemoria : ArchivoRepository {
+        override suspend fun leerInfo(uri: String) = Result.failure<InfoArchivo>(UnsupportedOperationException())
+        override suspend fun subir(uri: String, uploadUrl: String, contentType: String) = Result.success(Unit)
+        override suspend fun miniatura(origen: String, esVideo: Boolean, ladoPx: Int) = Result.failure<ByteArray>(UnsupportedOperationException())
     }
 }

@@ -1,5 +1,8 @@
 package com.movil.app_minerva.presentation.screens.evidencia
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +69,11 @@ import com.movil.app_minerva.ui.theme.SurfaceContainerHigh
 @Composable
 fun EvidenciaScreen(onVolver: () -> Unit, viewModel: EvidenciaViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Selector de fotos del sistema: no requiere permisos de almacenamiento.
+    val galeria = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(EvidenciaUiState.MAX_SELECCION)
+    ) { uris -> viewModel.agregarDesdeGaleria(uris.map { it.toString() }) }
+    val abrirGaleria = { galeria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     val etiquetaCodigo = if (uiState.codigo == RutasNav.CODIGO_BORRADOR) "BORRADOR" else uiState.codigo
 
     if (uiState.isLoading) {
@@ -110,9 +118,9 @@ fun EvidenciaScreen(onVolver: () -> Unit, viewModel: EvidenciaViewModel = hiltVi
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OpcionCaptura(Icons.Default.PhotoCamera, "Tomar foto", "Instantánea", true, Modifier.weight(1f)) { viewModel.tomarFoto() }
-            OpcionCaptura(Icons.Default.Videocam, "Grabar video", "Máx 15 seg", false, Modifier.weight(1f), badge = "15S") { viewModel.grabarVideo() }
-            OpcionCaptura(Icons.Default.PhotoLibrary, "Galería", "JPG / PNG", false, Modifier.weight(1f)) { viewModel.tomarFoto("galería") }
+            OpcionCaptura(Icons.Default.PhotoCamera, "Tomar foto", "Próximamente", false, Modifier.weight(1f)) { viewModel.capturaNoDisponible() }
+            OpcionCaptura(Icons.Default.Videocam, "Grabar video", "Próximamente", false, Modifier.weight(1f), badge = "15S") { viewModel.capturaNoDisponible() }
+            OpcionCaptura(Icons.Default.PhotoLibrary, "Galería", "JPG, PNG o MP4", true, Modifier.weight(1f)) { abrirGaleria() }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -125,11 +133,12 @@ fun EvidenciaScreen(onVolver: () -> Unit, viewModel: EvidenciaViewModel = hiltVi
         }
 
         uiState.evidencias.forEachIndexed { i, evidencia ->
-            EvidenciaItem(evidencia = evidencia, indice = i + 1, onEliminar = { viewModel.eliminar(evidencia) })
+            EvidenciaItem(evidencia = evidencia, indice = i + 1, onEliminar = { viewModel.eliminar(evidencia) },
+                miniatura = { viewModel.miniatura(evidencia) })
         }
 
         if (uiState.puedeAgregarFoto) {
-            SectionCard(onClick = { viewModel.tomarFoto() }) {
+            SectionCard(onClick = { abrirGaleria() }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconoCaja(Icons.Default.AddAPhoto, fondo = SurfaceContainer, tint = MarvisurPrimary, tamano = 44.dp)
                     Spacer(Modifier.width(12.dp))

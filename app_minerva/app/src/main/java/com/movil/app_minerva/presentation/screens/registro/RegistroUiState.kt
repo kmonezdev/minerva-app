@@ -5,6 +5,7 @@ import com.movil.app_minerva.domain.model.TipoDocumento
 data class RegistroUiState(
     val tipoDocumento: TipoDocumento = TipoDocumento.DNI,
     val numeroDocumento: String = "",
+    val nombres: String = "",
     val correo: String = "",
     val telefono: String = "",
     val clave: String = "",
@@ -32,8 +33,12 @@ data class RegistroUiState(
     val claveLongitudOk: Boolean get() = clave.length >= 6
     val claveSimboloOk: Boolean get() = clave.any { !it.isLetter() }
 
+    val errorNombres: String?
+        get() = if ((nombres.isNotEmpty() || intentoEnviar) && nombres.trim().length < 3)
+            (if (tipoDocumento == TipoDocumento.RUC) "Ingresa la razón social" else "Ingresa tus nombres y apellidos") else null
+
     val formularioValido: Boolean
-        get() = numeroDocumento.length == tipoDocumento.longitud &&
+        get() = numeroDocumento.length == tipoDocumento.longitud && errorNombres == null && nombres.isNotBlank() &&
             errorCorreo == null && correo.isNotEmpty() &&
             errorTelefono == null && telefono.isNotEmpty() &&
             claveLongitudOk && claveSimboloOk && aceptaTerminos

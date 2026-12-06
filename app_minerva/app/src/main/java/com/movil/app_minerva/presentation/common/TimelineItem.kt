@@ -84,7 +84,7 @@ fun TimelineItem(
                 style = MaterialTheme.typography.bodySmall,
                 color = if (pendiente) OnSurfaceVariant.copy(alpha = 0.6f) else OnSurfaceVariant
             )
-            if (evento.nota != null && evento.estado == EstadoEvento.COMPLETADO) {
+            if (evento.nota != null && evento.estado != EstadoEvento.PENDIENTE && accion == null) {
                 Row(
                     Modifier.fillMaxWidth().background(SurfaceContainerLow, MaterialTheme.shapes.small).padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically

@@ -58,6 +58,8 @@ codigo = r['preregistro']['data']['codigo']
 r['recepcion'] = llamar(rec, 'POST /recepciones', {**sol['recepcion'], 'codigoPreRegistro': codigo})
 envio = {**sol['envio'], 'guia': r['recepcion']['data']['guia'], 'codigoPreRegistro': codigo}
 r['envio'] = llamar(envios, 'POST /envios', envio)
+despacho = {**sol['envioActualizado'], 'guia': envio['guia'], 'codigoPreRegistro': codigo, 'pinRetiro': None}
+r['envioDespachado'] = llamar(envios, 'PUT /envios/{id}', despacho, {'id': envio['guia']})
 r['misEnvios'] = llamar(envios, 'GET /envios', query={'remitenteDocumento': sol['envio']['remitente']['numeroDocumento']})
 r['preregistroActualizado'] = llamar(pre, 'PUT /preregistros/{id}', sol['preregistroActualizado'], {'id': codigo})
 r['evidencia'] = llamar(evid, 'POST /preregistros/{id}/evidencias', sol['evidencia'], {'id': codigo})

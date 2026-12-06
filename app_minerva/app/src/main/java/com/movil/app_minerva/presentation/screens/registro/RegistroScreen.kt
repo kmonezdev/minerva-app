@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Pin
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Visibility
@@ -135,6 +136,16 @@ fun RegistroScreen(
             keyboardType = KeyboardType.Number,
             errorText = uiState.errorDocumento,
             textStyle = CodeTextStyle.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize)
+        )
+
+        MarvisurTextField(
+            value = uiState.nombres,
+            onValueChange = viewModel::onNombresChange,
+            label = if (uiState.tipoDocumento == TipoDocumento.RUC) "Razón social" else "Nombres y apellidos",
+            requerido = true,
+            placeholder = if (uiState.tipoDocumento == TipoDocumento.RUC) "Ej. Comercial Andina S.A.C." else "Ej. Carlos Ramos Pérez",
+            leadingIcon = Icons.Default.Person,
+            errorText = uiState.errorNombres
         )
 
         MarvisurTextField(

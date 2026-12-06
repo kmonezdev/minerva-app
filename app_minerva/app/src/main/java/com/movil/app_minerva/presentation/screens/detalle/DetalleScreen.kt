@@ -149,13 +149,13 @@ fun DetalleScreen(onVerMapa: (String) -> Unit, viewModel: DetalleViewModel = hil
                     PrimaryButton("Ver Unidad en Mapa en Vivo", onClick = { onVerMapa(envio.guia) }, icono = Icons.Default.Map)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton("Compartir Ruta", icono = Icons.Default.Share, modifier = Modifier.weight(1f), onClick = {
+                    SecondaryButton("Compartir", icono = Icons.Default.Share, modifier = Modifier.weight(1f), onClick = {
                         val texto = "Sigue mi envío Marvisur ${envio.guia}: ${envio.origen.ciudad} ➔ ${envio.destino.ciudad}. " +
                             "Estado: ${envio.estado.etiqueta}. Llegada estimada: ${envio.llegadaEstimada}"
                         context.startActivity(Intent.createChooser(
                             Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto), "Compartir ruta"))
                     })
-                    SecondaryButton("Guía de Envío", icono = Icons.Default.Download, modifier = Modifier.weight(1f),
+                    SecondaryButton("Guía PDF", icono = Icons.Default.Download, modifier = Modifier.weight(1f),
                         onClick = { viewModel.avisar("Descargando guía ${envio.guia}.pdf") })
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -243,7 +243,7 @@ private fun LineaTiempo(envio: Envio, onVerMapa: () -> Unit) {
             Text("Trazabilidad en tiempo real", style = MaterialTheme.typography.titleMedium, color = Charcoal, modifier = Modifier.weight(1f))
             Icon(Icons.Default.Sync, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(4.dp))
-            Text("Act. hace 4m", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant)
+            Text("Act. ${envio.ultimoReporte}", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant)
         }
         Column {
             envio.eventos.forEachIndexed { i, evento ->

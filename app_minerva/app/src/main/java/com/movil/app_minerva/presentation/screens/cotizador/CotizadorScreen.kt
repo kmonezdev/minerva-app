@@ -70,7 +70,7 @@ import com.movil.app_minerva.ui.theme.SurfaceContainerLow
 
 @Composable
 fun CotizadorScreen(
-    onIniciarPreRegistro: (origenId: String, destinoId: String) -> Unit,
+    onIniciarPreRegistro: (origenId: String, destinoId: String, peso: String, largo: String, ancho: String, alto: String) -> Unit,
     onAdjuntarEvidencia: () -> Unit,
     viewModel: CotizadorViewModel = hiltViewModel()
 ) {
@@ -199,7 +199,7 @@ fun CotizadorScreen(
                 )
                 PrimaryButton(
                     "Iniciar Pre-registro con esta cotización",
-                    onClick = { onIniciarPreRegistro(cot.origen.id, cot.destino.id) },
+                    onClick = { onIniciarPreRegistro(cot.origen.id, cot.destino.id, uiState.peso, uiState.largo, uiState.ancho, uiState.alto) },
                     iconoFinal = Icons.AutoMirrored.Filled.ArrowForward
                 )
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

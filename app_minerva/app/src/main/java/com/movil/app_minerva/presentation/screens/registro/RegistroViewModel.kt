@@ -28,6 +28,7 @@ class RegistroViewModel @Inject constructor(
         it.copy(numeroDocumento = valor.filter(Char::isDigit).take(it.tipoDocumento.longitud))
     }
 
+    fun onNombresChange(valor: String) = _uiState.update { it.copy(nombres = valor.take(80)) }
     fun onCorreoChange(valor: String) = _uiState.update { it.copy(correo = valor.trim()) }
     fun onTelefonoChange(valor: String) = _uiState.update { it.copy(telefono = valor.filter(Char::isDigit).take(9)) }
     fun onClaveChange(valor: String) = _uiState.update { it.copy(clave = valor) }
@@ -48,7 +49,7 @@ class RegistroViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            registrarClienteUseCase(estado.tipoDocumento, estado.numeroDocumento, estado.correo, estado.telefono, estado.clave)
+            registrarClienteUseCase(estado.tipoDocumento, estado.numeroDocumento, estado.nombres.trim(), estado.correo, estado.telefono, estado.clave)
                 .onSuccess {
                     _uiState.update { it.copy(isLoading = false) }
                     eventBus.mostrarMensaje("Cuenta creada correctamente")

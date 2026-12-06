@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.movil.app_minerva.domain.model.ModalidadPago
+import com.movil.app_minerva.domain.model.PreRegistro
 import com.movil.app_minerva.presentation.common.EstiloBadge
 import com.movil.app_minerva.presentation.common.IconoCaja
 import com.movil.app_minerva.presentation.common.InfoBanner
@@ -73,8 +75,6 @@ fun PreRegistroGeneradoScreen(viewModel: PreRegistroViewModel, onVolverMenu: () 
         LoadingScreen()
         return
     }
-    val context = LocalContext.current
-
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -104,81 +104,91 @@ fun PreRegistroGeneradoScreen(viewModel: PreRegistroViewModel, onVolverMenu: () 
             }
         }
 
-        SectionCard(espaciado = 14.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("CÓDIGO DE ATENCIÓN RÁPIDA", style = OverlineTextStyle, color = OnSurfaceVariant, modifier = Modifier.weight(1f))
-                MetaBadge("Prioridad", estilo = EstiloBadge.SUAVE, icono = Icons.Default.Bolt)
-            }
-            TrackingCodePill(
-                pre.codigo,
-                icono = Icons.Default.ConfirmationNumber,
-                modifier = Modifier.fillMaxWidth(),
-                onCopiado = { viewModel.avisar("Código $it copiado") }
-            )
-            Column(
-                Modifier.fillMaxWidth().background(Color.White).padding(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                QrCodeView(pre.codigo, tamano = 200.dp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Listo para escaneo óptico", style = MaterialTheme.typography.labelMedium, color = OnSurfaceVariant)
-                }
-            }
-            InfoBanner("Muestra este código QR o alfanumérico al asesor en ventanilla para pesaje y emisión inmediata de tu guía.")
-        }
-
-        SectionCard(espaciado = 12.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Resumen de Envío", style = MaterialTheme.typography.titleLarge, color = Charcoal, modifier = Modifier.weight(1f))
-                Text("Agencia a Agencia", style = MaterialTheme.typography.labelMedium, color = OnSurfaceVariant)
-            }
-            RutaResumen(
-                origen = PuntoRuta("Origen", "${pre.origen.nombre} - ${pre.origen.ciudad}", pre.origen.direccion),
-                destino = PuntoRuta("Destino", "${pre.destino.nombre} - ${pre.destino.ciudad}", pre.destino.direccion)
-            )
-            ResumenFila(Icons.Default.AccountBox, "Destinatario registrado", pre.destinatario.nombres,
-                "${pre.destinatario.tipoDocumento.etiqueta} ${pre.destinatario.numeroDocumento}  •  +51 ${pre.destinatario.telefono.telefonoFormateado()}")
-            ResumenFila(Icons.Default.Inventory2, "Detalle de encomienda", "${pre.carga.cantidad}× ${pre.carga.tipoBulto.etiqueta}",
-                "Contenido: ${pre.carga.descripcion}", badge = "${pre.carga.pesoKg.kg(1)} est.")
-            ResumenFila(Icons.Default.Payments, "Modalidad de Pago",
-                if (pre.modalidadPago == ModalidadPago.PAGO_DESTINO) "Pago en Destino (${pre.destino.ciudad})" else "Contado en Origen",
-                null, badge = "Tarifa por tasar")
-        }
-
-        Row(
-            Modifier.fillMaxWidth().background(SurfaceContainerHigh, MaterialTheme.shapes.medium).padding(16.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Icon(Icons.Default.Timer, contentDescription = null, tint = MarvisurPrimaryContainer)
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("Validez del pre-registro: ${pre.validezHoras} horas", style = MaterialTheme.typography.titleMedium, color = Charcoal)
-                Text(
-                    "Acércate a cualquier agencia autorizada de ${pre.origen.ciudad} antes de las 20:00 hrs para despacho hoy mismo.",
-                    style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant
-                )
-            }
-        }
-
-        PrimaryButton(
-            texto = "Compartir o Descargar QR",
-            icono = Icons.Default.Share,
-            onClick = {
-                val texto = "Pre-registro Expreso Marvisur: ${pre.codigo}\n" +
-                    "Ruta: ${pre.origen.nombreCorto} ➔ ${pre.destino.nombreCorto}\n" +
-                    "Válido por ${pre.validezHoras} horas."
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, texto)
-                }
-                context.startActivity(Intent.createChooser(intent, "Compartir pre-registro"))
-            }
-        )
+        ComprobantePreRegistro(pre, onAvisar = viewModel::avisar)
         SecondaryButton("Volver al Menú Principal", onClick = onVolverMenu, icono = Icons.Default.Home)
     }
+}
+
+/**
+ * Comprobante del pre-registro: código, QR, resumen, validez y compartir. Se usa al generarlo
+ * y en "Mis pre-registros" (para volver a mostrarlo en ventanilla).
+ */
+@Composable
+fun ColumnScope.ComprobantePreRegistro(pre: PreRegistro, onAvisar: (String) -> Unit) {
+    val context = LocalContext.current
+    SectionCard(espaciado = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("CÓDIGO DE ATENCIÓN RÁPIDA", style = OverlineTextStyle, color = OnSurfaceVariant, modifier = Modifier.weight(1f))
+            MetaBadge("Prioridad", estilo = EstiloBadge.SUAVE, icono = Icons.Default.Bolt)
+        }
+        TrackingCodePill(
+            pre.codigo,
+            icono = Icons.Default.ConfirmationNumber,
+            modifier = Modifier.fillMaxWidth(),
+            onCopiado = { onAvisar("Código $it copiado") }
+        )
+        Column(
+            Modifier.fillMaxWidth().background(Color.White).padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            QrCodeView(pre.codigo, tamano = 200.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Listo para escaneo óptico", style = MaterialTheme.typography.labelMedium, color = OnSurfaceVariant)
+            }
+        }
+        InfoBanner("Muestra este código QR o alfanumérico al asesor en ventanilla para pesaje y emisión inmediata de tu guía.")
+    }
+
+    SectionCard(espaciado = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Resumen de Envío", style = MaterialTheme.typography.titleLarge, color = Charcoal, modifier = Modifier.weight(1f))
+            Text("Agencia a Agencia", style = MaterialTheme.typography.labelMedium, color = OnSurfaceVariant)
+        }
+        RutaResumen(
+            origen = PuntoRuta("Origen", "${pre.origen.nombre} - ${pre.origen.ciudad}", pre.origen.direccion),
+            destino = PuntoRuta("Destino", "${pre.destino.nombre} - ${pre.destino.ciudad}", pre.destino.direccion)
+        )
+        ResumenFila(Icons.Default.AccountBox, "Destinatario registrado", pre.destinatario.nombres,
+            "${pre.destinatario.tipoDocumento.etiqueta} ${pre.destinatario.numeroDocumento}  •  +51 ${pre.destinatario.telefono.telefonoFormateado()}")
+        ResumenFila(Icons.Default.Inventory2, "Detalle de encomienda", "${pre.carga.cantidad}× ${pre.carga.tipoBulto.etiqueta}",
+            "Contenido: ${pre.carga.descripcion}", badge = "${pre.carga.pesoKg.kg(1)} est.")
+        ResumenFila(Icons.Default.Payments, "Modalidad de Pago",
+            if (pre.modalidadPago == ModalidadPago.PAGO_DESTINO) "Pago en Destino (${pre.destino.ciudad})" else "Contado en Origen",
+            null, badge = "Tarifa por tasar")
+    }
+
+    Row(
+        Modifier.fillMaxWidth().background(SurfaceContainerHigh, MaterialTheme.shapes.medium).padding(16.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(Icons.Default.Timer, contentDescription = null, tint = MarvisurPrimaryContainer)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text("Validez del pre-registro: ${pre.validezHoras} horas", style = MaterialTheme.typography.titleMedium, color = Charcoal)
+            Text(
+                "Acércate a cualquier agencia autorizada de ${pre.origen.ciudad} antes de las 20:00 hrs para despacho hoy mismo.",
+                style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant
+            )
+        }
+    }
+
+    PrimaryButton(
+        texto = "Compartir o Descargar QR",
+        icono = Icons.Default.Share,
+        onClick = {
+            val texto = "Pre-registro Expreso Marvisur: ${pre.codigo}\n" +
+                "Ruta: ${pre.origen.nombreCorto} ➔ ${pre.destino.nombreCorto}\n" +
+                "Válido por ${pre.validezHoras} horas."
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, texto)
+            }
+            context.startActivity(Intent.createChooser(intent, "Compartir pre-registro"))
+        }
+    )
 }
 
 @Composable

@@ -30,3 +30,18 @@ data class UsuarioDto(
         verificado = verificado ?: false
     )
 }
+
+/** Para guardar la sesión en el dispositivo (sin contraseña). */
+fun Usuario.toDto() = UsuarioDto(
+    id = id,
+    nombres = nombres,
+    tipoDocumento = tipoDocumento.name,
+    numeroDocumento = numeroDocumento,
+    correo = correo,
+    telefono = telefono,
+    rol = rol.name,
+    agencia = agencia,
+    ventanilla = ventanilla,
+    codigoAsesor = codigoAsesor,
+    verificado = verificado
+)

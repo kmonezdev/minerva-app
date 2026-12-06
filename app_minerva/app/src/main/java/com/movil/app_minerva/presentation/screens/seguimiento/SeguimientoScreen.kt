@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.HeadsetMic
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.movil.app_minerva.presentation.common.EnvioItem
+import com.movil.app_minerva.presentation.common.EstiloBadge
 import com.movil.app_minerva.presentation.common.LoadingScreen
 import com.movil.app_minerva.presentation.common.MarvisurTextField
 import com.movil.app_minerva.presentation.common.MetaBadge
@@ -61,6 +63,7 @@ import com.movil.app_minerva.ui.theme.SurfaceContainerHigh
 @Composable
 fun SeguimientoScreen(
     onDetalle: (String) -> Unit,
+    onVerPreRegistro: (String) -> Unit,
     onMapa: (String) -> Unit,
     viewModel: SeguimientoViewModel = hiltViewModel()
 ) {
@@ -119,6 +122,24 @@ fun SeguimientoScreen(
                 Text("Puedes ingresar Nº de guía o remisión física", style = MaterialTheme.typography.bodySmall,
                     color = OnSurfaceVariant, modifier = Modifier.weight(1f))
                 Text("Historial", style = MaterialTheme.typography.labelMedium, color = MarvisurPrimary)
+            }
+        }
+
+        if (uiState.preRegistros.isNotEmpty()) {
+            Text("Por entregar en agencia (${uiState.preRegistros.size})", style = MaterialTheme.typography.titleMedium, color = Charcoal)
+            uiState.preRegistros.forEach { pre ->
+                SectionCard(onClick = { onVerPreRegistro(pre.codigo) }, espaciado = 6.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.QrCode2, contentDescription = null, tint = MarvisurPrimary)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(pre.codigo, style = CodeTextStyle, color = Charcoal)
+                            Text("${pre.origen.ciudad} ➔ ${pre.destino.ciudad} • ${pre.destinatario.nombres}",
+                                style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
+                        }
+                        MetaBadge("Ver QR", estilo = EstiloBadge.SUAVE)
+                    }
+                }
             }
         }
 

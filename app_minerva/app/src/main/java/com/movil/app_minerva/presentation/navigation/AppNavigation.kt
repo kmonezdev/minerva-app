@@ -16,11 +16,13 @@ import com.movil.app_minerva.presentation.screens.asesor.AsesorScreen
 import com.movil.app_minerva.presentation.screens.cotizador.CotizadorScreen
 import com.movil.app_minerva.presentation.screens.detalle.DetalleScreen
 import com.movil.app_minerva.presentation.screens.evidencia.EvidenciaScreen
+import com.movil.app_minerva.presentation.screens.gestion.GestionScreen
 import com.movil.app_minerva.presentation.screens.inicio.InicioScreen
 import com.movil.app_minerva.presentation.screens.login.LoginScreen
 import com.movil.app_minerva.presentation.screens.mapa.MapaScreen
 import com.movil.app_minerva.presentation.screens.perfil.PerfilScreen
 import com.movil.app_minerva.presentation.screens.preregistro.CargaScreen
+import com.movil.app_minerva.presentation.screens.preregistro.MiPreRegistroScreen
 import com.movil.app_minerva.presentation.screens.preregistro.PreRegistroGeneradoScreen
 import com.movil.app_minerva.presentation.screens.preregistro.PreRegistroViewModel
 import com.movil.app_minerva.presentation.screens.preregistro.RutaScreen
@@ -31,8 +33,8 @@ import com.movil.app_minerva.presentation.screens.validacion.ValidacionViewModel
 import com.movil.app_minerva.presentation.screens.validacion.ValidarPreRegistroScreen
 
 @Composable
-fun AppNavigation(navController: NavHostController) {
-    NavHost(navController = navController, startDestination = RutasNav.LOGIN) {
+fun AppNavigation(navController: NavHostController, rutaInicial: String = RutasNav.LOGIN) {
+    NavHost(navController = navController, startDestination = rutaInicial) {
 
         // --- Autenticación ---
         composable(RutasNav.LOGIN) {
@@ -69,12 +71,15 @@ fun AppNavigation(navController: NavHostController) {
         ) {
             SeguimientoScreen(
                 onDetalle = { guia -> navController.navigate(RutasNav.detalle(guia)) },
+                onVerPreRegistro = { codigo -> navController.navigate(RutasNav.miPreRegistro(codigo)) },
                 onMapa = { guia -> navController.navigate(RutasNav.mapa(guia)) }
             )
         }
         composable(RutasNav.COTIZADOR) {
             CotizadorScreen(
-                onIniciarPreRegistro = { origen, destino -> navController.navigate(RutasNav.preRegistro(origen, destino)) },
+                onIniciarPreRegistro = { origen, destino, peso, largo, ancho, alto ->
+                    navController.navigate(RutasNav.preRegistroDesdeCotizacion(origen, destino, peso, largo, ancho, alto))
+                },
                 onAdjuntarEvidencia = { navController.navigate(RutasNav.evidencia(RutasNav.CODIGO_BORRADOR)) }
             )
         }
@@ -91,7 +96,11 @@ fun AppNavigation(navController: NavHostController) {
             startDestination = RutasNav.PRE_RUTA,
             arguments = listOf(
                 navArgument(RutasNav.ARG_ORIGEN) { type = NavType.StringType; nullable = true; defaultValue = null },
-                navArgument(RutasNav.ARG_DESTINO) { type = NavType.StringType; nullable = true; defaultValue = null }
+                navArgument(RutasNav.ARG_DESTINO) { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument(RutasNav.ARG_PESO) { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument(RutasNav.ARG_LARGO) { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument(RutasNav.ARG_ANCHO) { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument(RutasNav.ARG_ALTO) { type = NavType.StringType; nullable = true; defaultValue = null }
             )
         ) {
             composable(RutasNav.PRE_RUTA) { entry ->
@@ -120,8 +129,15 @@ fun AppNavigation(navController: NavHostController) {
         composable(RutasNav.ASESOR) {
             AsesorScreen(
                 onIniciarValidacion = { navController.navigate(RutasNav.validacion()) },
-                onBuscarCodigo = { codigo -> navController.navigate(RutasNav.validacion(codigo)) }
+                onBuscarCodigo = { codigo -> navController.navigate(RutasNav.validacion(codigo)) },
+                onGestionEnvios = { navController.navigate(RutasNav.GESTION) }
             )
+        }
+        composable(RutasNav.MI_PRE_REGISTRO, arguments = listOf(navArgument(RutasNav.ARG_CODIGO) { type = NavType.StringType })) {
+            MiPreRegistroScreen()
+        }
+        composable(RutasNav.GESTION) {
+            GestionScreen()
         }
         navigation(
             route = RutasNav.VALIDACION_FLOW,

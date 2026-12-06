@@ -11,7 +11,9 @@ data class EvidenciaDto(
     val esVideo: Boolean?,
     /** Solo en la respuesta de POST: URL prefirmada para subir el archivo a S3 (PUT). */
     val uploadUrl: String? = null,
-    val contentType: String? = null
+    val contentType: String? = null,
+    /** Solo en GET de una evidencia: URL prefirmada para ver el archivo (15 min). */
+    val downloadUrl: String? = null
 ) {
     fun toDomain() = Evidencia(
         id = id.orEmpty(),
@@ -19,7 +21,8 @@ data class EvidenciaDto(
         tamanoMb = tamanoMb ?: 0.0,
         descripcion = descripcion.orEmpty(),
         validacion = validacion.orEmpty(),
-        esVideo = esVideo ?: false
+        esVideo = esVideo ?: false,
+        urlDescarga = downloadUrl
     )
 }
 

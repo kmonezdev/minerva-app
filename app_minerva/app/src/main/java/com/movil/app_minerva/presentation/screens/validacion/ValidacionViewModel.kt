@@ -44,10 +44,10 @@ class ValidacionViewModel @Inject constructor(
         it.copy(pesoReal = valor.replace(',', '.').filter { c -> c.isDigit() || c == '.' }.take(6))
     }
 
-    /** Simula la lectura del QR por la cámara / lector Zebra. */
+    /** La lectura de QR por cámara aún no está integrada: se pasa al ingreso manual. */
     fun simularEscaneo() {
-        _uiState.update { it.copy(codigo = ValidacionUiState.CODIGO_DEMO) }
-        consultar()
+        _uiState.update { it.copy(modo = ModoValidacion.MANUAL) }
+        avisar("La cámara aún no está integrada. Ingresa el código del pre-registro (MVS-XXXXXX).")
     }
 
     /** Simula la lectura de la balanza USB (peso declarado + variación). */

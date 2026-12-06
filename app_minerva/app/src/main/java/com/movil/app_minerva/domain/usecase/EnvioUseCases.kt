@@ -69,6 +69,10 @@ class GetEvidenciasUseCase @Inject constructor(private val repository: EnvioRepo
     suspend operator fun invoke(codigo: String): Result<List<Evidencia>> = repository.getEvidencias(codigo)
 }
 
+class AdjuntarEvidenciasBorradorUseCase @Inject constructor(private val repository: EnvioRepository) {
+    suspend operator fun invoke(codigoPreRegistro: String): Result<Int> = repository.adjuntarEvidenciasBorrador(codigoPreRegistro)
+}
+
 class GuardarEvidenciasUseCase @Inject constructor(private val repository: EnvioRepository) {
     suspend operator fun invoke(codigo: String, evidencias: List<Evidencia>): Result<Unit> {
         if (evidencias.isEmpty()) return Result.failure(IllegalArgumentException("Adjunta al menos una fotografía"))

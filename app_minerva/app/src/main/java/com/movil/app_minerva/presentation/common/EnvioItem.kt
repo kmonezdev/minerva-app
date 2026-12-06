@@ -94,7 +94,7 @@ fun EnvioItem(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(envio.corredor, style = MaterialTheme.typography.labelSmall, color = MarvisurPrimary)
                                 Box(Modifier.size(10.dp).background(MarvisurPrimary, CircleShape))
-                                Text("GPS Activo", style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
+                                Text(if ((envio.rastreo?.satelites ?: 0) > 0) "GPS Activo" else "En ruta", style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
                             }
                         } else {
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = MarvisurPrimary)
@@ -119,12 +119,12 @@ fun EnvioItem(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "${envio.carga.cantidad} ${envio.carga.tipoBulto.etiqueta} (${envio.carga.pesoKg.kg()}) • ${envio.destinatario.nombres.split(" ").first().first()}. ${envio.destinatario.nombres.split(" ").getOrElse(2) { "" }}",
+                                "${envio.carga.cantidad} ${envio.carga.tipoBulto.etiqueta} (${envio.carga.pesoKg.kg()}) • ${envio.destinatario.nombres}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = OnSurfaceVariant,
                                 modifier = Modifier.weight(1f)
                             )
-                            TextActionButton("Ver mapa y ruta", onClick = onMapa)
+                            if (envio.rastreo != null) TextActionButton("Ver mapa y ruta", onClick = onMapa)
                         }
                     }
 

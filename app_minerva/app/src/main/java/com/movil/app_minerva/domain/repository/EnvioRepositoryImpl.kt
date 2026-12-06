@@ -26,7 +26,16 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
-class EnvioRepositoryImpl @Inject constructor(private val api: EnvioApiService) : EnvioRepository {
+class EnvioRepositoryImpl @Inject constructor(
+    private val api: EnvioApiService,
+    private val archivos: ArchivoRepository
+) : EnvioRepository {
+
+    /**
+     * Evidencias adjuntadas antes de que exista el código del pre-registro. Viven solo en el
+     * dispositivo (el repositorio es @Singleton) hasta que [adjuntarEvidenciasBorrador] las sube.
+     */
+    private val borrador = mutableListOf<Evidencia>()
 
     override suspend fun getEnviosDe(documento: String): Result<List<Envio>> = runCatching {
         val comoRemitente = apiCall { api.getEnvios(remitenteDocumento = documento) }.items.orEmpty()
@@ -36,6 +45,20 @@ class EnvioRepositoryImpl @Inject constructor(private val api: EnvioApiService) 
 
     override suspend fun getEnvio(guia: String): Result<Envio> = runCatching {
         apiCall { api.getEnvio(guia.trim().uppercase()) }.toDomain()
+    }
+
+    override suspend fun getEnvios(): Result<List<Envio>> = runCatching {
+        apiCall { api.getEnvios() }.items.orEmpty().map { it.toDomain() }
+    }
+
+    override suspend fun actualizarEnvio(envio: Envio): Result<Envio> = runCatching {
+        apiCall { api.actualizarEnvio(envio.guia, envio.toDto()) }.toDomain()
+    }
+
+    override suspend fun getPreRegistrosPendientesDe(documento: String): Result<List<PreRegistro>> = runCatching {
+        apiCall { api.getPreRegistros(documento) }.items.orEmpty()
+            .map { it.toDomain() }
+            .filter { it.estado == EstadoEnvio.PRE_REGISTRADO }
     }
 
     override suspend fun cotizar(
@@ -118,18 +141,46 @@ class EnvioRepositoryImpl @Inject constructor(private val api: EnvioApiService) 
     }
 
     override suspend fun getEvidencias(codigo: String): Result<List<Evidencia>> = runCatching {
-        apiCall { api.getEvidencias(codigo) }.items.orEmpty().map { it.toDomain() }
+        if (codigo == Evidencia.CODIGO_BORRADOR) return@runCatching borrador.toList()
+        // La lista no trae URL de descarga: se pide cada una (máx. 4 por pre-registro) para ver los archivos.
+        apiCall { api.getEvidencias(codigo) }.items.orEmpty().map { dto ->
+            val conUrl = dto.id?.let { id -> runCatching { apiCall { api.getEvidencia(codigo, id) } }.getOrNull() }
+            (conUrl ?: dto).toDomain()
+        }
     }
 
     /** Sincroniza la lista local con el servidor: elimina las quitadas y crea las nuevas. */
     override suspend fun guardarEvidencias(codigo: String, evidencias: List<Evidencia>): Result<Unit> = runCatching {
+        if (codigo == Evidencia.CODIGO_BORRADOR) {
+            borrador.clear()
+            borrador.addAll(evidencias)
+            return@runCatching
+        }
         val enServidor = apiCall { api.getEvidencias(codigo) }.items.orEmpty().mapNotNull { it.id }.toSet()
         val idsLocales = evidencias.map { it.id }.toSet()
         (enServidor - idsLocales).forEach { id -> apiCallSinCuerpo { api.eliminarEvidencia(codigo, id) } }
         for (evidencia in evidencias.filter { it.id !in enServidor }) {
-            // La respuesta trae uploadUrl para subir el archivo a S3 con un PUT cuando haya captura real de cámara.
-            apiCall { api.crearEvidencia(codigo, evidencia.toDto()) }
+            val creada = apiCall { api.crearEvidencia(codigo, evidencia.toDto()) }
+            val uri = evidencia.uriLocal ?: continue
+            val url = creada.uploadUrl
+            val tipo = creada.contentType
+            val subida = if (url != null && tipo != null) archivos.subir(uri, url, tipo)
+                         else Result.failure(IllegalStateException("La API no devolvió la URL de subida"))
+            subida.onFailure { e ->
+                // Sin archivo, la evidencia no sirve: se elimina el registro para no dejarla huérfana.
+                creada.id?.let { id -> runCatching { apiCallSinCuerpo { api.eliminarEvidencia(codigo, id) } } }
+                throw Exception("No se pudo subir ${evidencia.nombreArchivo}: ${e.message}")
+            }
         }
+    }
+
+    override suspend fun adjuntarEvidenciasBorrador(codigo: String): Result<Int> = runCatching {
+        val pendientes = borrador.toList()
+        if (pendientes.isNotEmpty()) {
+            guardarEvidencias(codigo, pendientes).getOrThrow()
+            borrador.clear()
+        }
+        pendientes.size
     }
 
     /** Se calcula con las recepciones de hoy/ayer y los envíos aún no despachados. */

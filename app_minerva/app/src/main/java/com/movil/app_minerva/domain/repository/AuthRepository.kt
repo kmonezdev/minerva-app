@@ -11,6 +11,7 @@ interface AuthRepository {
     suspend fun registrar(
         tipoDocumento: TipoDocumento,
         numeroDocumento: String,
+        nombres: String,
         correo: String,
         telefono: String,
         clave: String

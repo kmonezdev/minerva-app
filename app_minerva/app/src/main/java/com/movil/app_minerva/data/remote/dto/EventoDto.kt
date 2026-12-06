@@ -18,3 +18,5 @@ data class EventoDto(
         estado = runCatching { EstadoEvento.valueOf(estado.orEmpty()) }.getOrDefault(EstadoEvento.PENDIENTE)
     )
 }
+
+fun EventoSeguimiento.toDto() = EventoDto(titulo, detalle, fecha, nota, estado.name)

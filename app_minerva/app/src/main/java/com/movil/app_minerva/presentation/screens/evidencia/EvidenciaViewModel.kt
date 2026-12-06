@@ -4,8 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.movil.app_minerva.domain.model.Evidencia
+import com.movil.app_minerva.domain.model.ReglasEvidencia
 import com.movil.app_minerva.domain.usecase.GetEvidenciasUseCase
 import com.movil.app_minerva.domain.usecase.GuardarEvidenciasUseCase
+import com.movil.app_minerva.domain.usecase.LeerArchivoUseCase
+import com.movil.app_minerva.domain.usecase.ObtenerMiniaturaUseCase
 import com.movil.app_minerva.presentation.event.UiEventBus
 import com.movil.app_minerva.presentation.navigation.RutasNav
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -13,6 +16,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
@@ -20,6 +27,8 @@ class EvidenciaViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getEvidencias: GetEvidenciasUseCase,
     private val guardarEvidencias: GuardarEvidenciasUseCase,
+    private val leerArchivo: LeerArchivoUseCase,
+    private val obtenerMiniatura: ObtenerMiniaturaUseCase,
     private val eventBus: UiEventBus
 ) : ViewModel() {
 
@@ -37,54 +46,53 @@ class EvidenciaViewModel @Inject constructor(
         }
     }
 
-    /** Simula una captura de cámara (en producción se integraría CameraX / ActivityResult). */
-    fun tomarFoto(origen: String = "cámara") {
-        val estado = _uiState.value
-        if (!estado.puedeAgregarFoto) {
-            avisar("Máximo ${EvidenciaUiState.MAX_FOTOS} fotografías por bulto")
-            return
+    /**
+     * Agrega los archivos elegidos en la galería. Valida formato (JPG, PNG o MP4), cantidad
+     * (3 fotos y 1 video), duración del video y el límite total de 25 MB.
+     */
+    fun agregarDesdeGaleria(uris: List<String>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLeyendoArchivos = true) }
+            val rechazos = mutableListOf<String>()
+            for (uri in uris) {
+                val info = leerArchivo(uri).getOrElse {
+                    rechazos += "No se pudo leer un archivo (${it.message})"
+                    continue
+                }
+                val estado = _uiState.value
+                val motivo = ReglasEvidencia.motivoRechazo(info, estado.fotos, estado.videos, estado.totalMb)
+                if (motivo != null) {
+                    rechazos += "${info.nombre}: $motivo"
+                    continue
+                }
+                val evidencia = Evidencia(
+                    id = "LOCAL-${UUID.randomUUID()}",
+                    nombreArchivo = ReglasEvidencia.nombreArchivo(info, sello()),
+                    tamanoMb = info.tamanoMb,
+                    descripcion = if (info.esVideo) "Video de la carga (${(info.duracionMs ?: 0) / 1000} s)" else "Foto de la carga",
+                    validacion = ReglasEvidencia.VALIDACION_GALERIA,
+                    esVideo = info.esVideo,
+                    uriLocal = uri
+                )
+                _uiState.update { it.copy(evidencias = it.evidencias + evidencia) }
+            }
+            _uiState.update { it.copy(isLeyendoArchivos = false) }
+            if (rechazos.isNotEmpty()) eventBus.mostrarMensaje(rechazos.joinToString("\n"))
         }
-        val n = estado.fotos + 1
-        val sugerencias = listOf(
-            "Frente con cinta de seguridad" to "Legibilidad comprobada",
-            "Cotización volumétrica" to "Cinta métrica visible",
-            "Etiqueta de remitente/destino" to "Rotulado legible"
-        )
-        val (descripcion, validacion) = sugerencias[(n - 1) % sugerencias.size]
-        agregar(
-            Evidencia(
-                id = "EV-${System.currentTimeMillis()}",
-                nombreArchivo = "IMG_0${n}_${if (origen == "galería") "galeria" else "captura"}.jpg",
-                tamanoMb = 1.1 + n * 0.1,
-                descripcion = descripcion,
-                validacion = validacion
-            )
-        )
     }
 
-    fun grabarVideo() {
-        if (!_uiState.value.puedeAgregarVideo) {
-            avisar("Solo se permite 1 video de máx. 15 s")
-            return
-        }
-        agregar(
-            Evidencia(
-                id = "EV-${System.currentTimeMillis()}",
-                nombreArchivo = "VID_01_embalaje.mp4",
-                tamanoMb = 6.4,
-                descripcion = "Recorrido 360° del embalaje (14 s)",
-                validacion = "Duración válida",
-                esVideo = true
-            )
-        )
-    }
+    private var correlativo = 0
+    private fun sello(): String =
+        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + (++correlativo).let { if (it > 1) "_$it" else "" }
 
-    private fun agregar(evidencia: Evidencia) {
-        if (_uiState.value.totalMb + evidencia.tamanoMb > EvidenciaUiState.MAX_MB) {
-            avisar("Se superó el límite de ${EvidenciaUiState.MAX_MB.toInt()} MB")
-            return
-        }
-        _uiState.update { it.copy(evidencias = it.evidencias + evidencia) }
+    /** La cámara todavía no está integrada: se orienta a usar la galería. */
+    fun capturaNoDisponible() = avisar("La cámara aún no está integrada. Toma la foto con la app de cámara y elígela desde Galería.")
+
+    /** Miniatura del archivo local (antes de subir) o del archivo ya guardado en S3. */
+    suspend fun miniatura(evidencia: Evidencia): ByteArray? {
+        val origen = evidencia.uriLocal ?: evidencia.urlDescarga ?: return null
+        return obtenerMiniatura(origen, evidencia.esVideo).getOrNull()
     }
 
     fun eliminar(evidencia: Evidencia) = _uiState.update { it.copy(evidencias = it.evidencias - evidencia) }

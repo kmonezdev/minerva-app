@@ -125,8 +125,12 @@ private fun MapaContenido(envio: Envio, rastreo: Rastreo, zoom: Float, viewModel
                 ) {
                     Box(Modifier.size(10.dp).background(MarvisurPrimaryContainer, CircleShape))
                     Spacer(Modifier.width(8.dp))
-                    Text("GPS SATELITAL ACTIVO • ", style = OverlineTextStyle, color = Color.White)
-                    Text("EN VIVO", style = OverlineTextStyle, color = Color(0xFFFFB4A9), modifier = Modifier.weight(1f))
+                    if (rastreo.satelites > 0) {
+                        Text("GPS SATELITAL ACTIVO • ", style = OverlineTextStyle, color = Color.White)
+                        Text("EN VIVO", style = OverlineTextStyle, color = Color(0xFFFFB4A9), modifier = Modifier.weight(1f))
+                    } else {
+                        Text("UNIDAD EN RUTA • SIN GPS", style = OverlineTextStyle, color = Color.White, modifier = Modifier.weight(1f))
+                    }
                     IconButton(onClick = viewModel::actualizar) {
                         Icon(Icons.Default.Sync, contentDescription = "Actualizar", tint = Color.White)
                     }
@@ -137,7 +141,7 @@ private fun MapaContenido(envio: Envio, rastreo: Rastreo, zoom: Float, viewModel
                         Spacer(Modifier.width(8.dp))
                         TrackingCodePill(envio.guia, colorTexto = MarvisurPrimary, fondo = Color.White, modifier = Modifier.weight(1f),
                             onCopiado = { viewModel.avisar("Guía $it copiada") })
-                        MetaBadge("${rastreo.velocidadKmh} km/h", icono = Icons.Default.Speed)
+                        if (rastreo.satelites > 0) MetaBadge("${rastreo.velocidadKmh} km/h", icono = Icons.Default.Speed)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${envio.origen.ciudad} (${envio.origen.nombre.removePrefix("Agencia ")})", style = MaterialTheme.typography.bodyMedium, color = Charcoal)
@@ -159,15 +163,30 @@ private fun MapaContenido(envio: Envio, rastreo: Rastreo, zoom: Float, viewModel
             }
 
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row {
-                    Metrica("VELOCIDAD", "${rastreo.velocidadKmh}", "km/h", "Crucero estable", Modifier.weight(1f))
-                    Metrica("RESTANTE", "${rastreo.kmRestantes}", "km", "Tramo Chala-Atico", Modifier.weight(1f))
-                    Metrica("ESTIMADA", rastreo.horaEstimada, "hrs", "En horario", Modifier.weight(1f), MarvisurPrimaryContainer, SuccessEmerald)
-                }
-                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Telemetria(Icons.Default.Thermostat, "Furgón: ${rastreo.temperatura}")
-                    Telemetria(Icons.Default.Lock, "Sellos CCO Intactos", SuccessEmerald)
-                    Telemetria(Icons.Default.SatelliteAlt, "${rastreo.satelites} Satélites")
+                if (rastreo.satelites > 0) {
+                    Row {
+                        Metrica("VELOCIDAD", "${rastreo.velocidadKmh}", "km/h", if (rastreo.velocidadKmh > 0) "En movimiento" else "Detenido", Modifier.weight(1f))
+                        Metrica("RESTANTE", "${rastreo.kmRestantes}", "km", envio.corredor, Modifier.weight(1f))
+                        Metrica("ESTIMADA", rastreo.horaEstimada, "hrs", "En horario", Modifier.weight(1f), MarvisurPrimaryContainer, SuccessEmerald)
+                    }
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        if (rastreo.temperatura.isNotBlank()) Telemetria(Icons.Default.Thermostat, "Furgón: ${rastreo.temperatura}")
+                        Telemetria(Icons.Default.Lock, "Sellos CCO Intactos", SuccessEmerald)
+                        Telemetria(Icons.Default.SatelliteAlt, "${rastreo.satelites} Satélites")
+                    }
+                } else {
+                    // Sin telemetría GPS integrada: solo se conoce la unidad y el avance por etapas.
+                    Row(
+                        Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.medium).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.SatelliteAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Unidad ${rastreo.unidad} en ruta • Posición GPS no disponible (telemetría no integrada). Llegada estimada: ${envio.llegadaEstimada}",
+                            style = MaterialTheme.typography.bodySmall, color = Color.White
+                        )
+                    }
                 }
             }
         }
@@ -189,9 +208,9 @@ private fun MapaContenido(envio: Envio, rastreo: Rastreo, zoom: Float, viewModel
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(rastreo.conductor, style = MaterialTheme.typography.titleMedium, color = Charcoal)
                             Spacer(Modifier.width(6.dp))
-                            MetaBadge(rastreo.licencia, forma = MaterialTheme.shapes.extraSmall)
+                            if (rastreo.licencia.isNotBlank()) MetaBadge(rastreo.licencia, forma = MaterialTheme.shapes.extraSmall)
                         }
-                        Text("${rastreo.vehiculo} • Placa ${rastreo.placa} (${rastreo.unidad})", style = MaterialTheme.typography.bodySmall,
+                        Text(listOf(rastreo.vehiculo, "Placa ${rastreo.placa} (${rastreo.unidad})").filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.bodySmall,
                             color = OnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Shield, contentDescription = null, tint = MarvisurPrimary, modifier = Modifier.size(14.dp))

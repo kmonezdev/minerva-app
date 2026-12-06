@@ -18,10 +18,11 @@ class RegistrarClienteUseCase @Inject constructor(private val repository: AuthRe
     suspend operator fun invoke(
         tipoDocumento: TipoDocumento,
         numeroDocumento: String,
+        nombres: String,
         correo: String,
         telefono: String,
         clave: String
-    ): Result<Usuario> = repository.registrar(tipoDocumento, numeroDocumento, correo, telefono, clave)
+    ): Result<Usuario> = repository.registrar(tipoDocumento, numeroDocumento, nombres, correo, telefono, clave)
 }
 
 class GetUsuarioActualUseCase @Inject constructor(private val repository: AuthRepository) {

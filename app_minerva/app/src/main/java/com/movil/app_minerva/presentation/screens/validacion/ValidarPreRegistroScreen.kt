@@ -57,6 +57,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.movil.app_minerva.domain.model.EstadoEnvio
+import com.movil.app_minerva.domain.model.ModalidadPago
 import com.movil.app_minerva.domain.model.PreRegistro
 import com.movil.app_minerva.presentation.common.DatoTile
 import com.movil.app_minerva.presentation.common.EstiloBadge
@@ -232,7 +234,7 @@ private fun VisorEscaner(linterna: Boolean, onLinterna: () -> Unit, onEscanear: 
             }
         }
         Text(
-            "Toca para escanear",
+            "Cámara no integrada: usa Código Manual",
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = 0.8f),
             textAlign = TextAlign.Center,
@@ -358,7 +360,7 @@ private fun DetallePreRegistro(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Total a liquidar (Contado)", style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
+                    Text(if (pre.modalidadPago == ModalidadPago.PAGO_DESTINO) "Total a cobrar en destino" else "Total a liquidar (Contado)", style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
                     Text("Incluye IGV 18%", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant)
                 }
                 Text(uiState.totalLiquidar.soles(), style = CurrencyTextStyle.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize),
@@ -368,11 +370,19 @@ private fun DetallePreRegistro(
 
         RowAccionEvidencia(Icons.Default.Inventory2, onEvidencia)
 
+        val pendiente = pre.estado == EstadoEnvio.PRE_REGISTRADO
+        if (!pendiente) {
+            InfoBanner(
+                titulo = "Ya recepcionado",
+                texto = "Este pre-registro ya fue recibido en agencia (${pre.estado.etiqueta}). Revisa el envío en Seguimiento.",
+                tipo = TipoBanner.ALERTA
+            )
+        }
         PrimaryButton(
             texto = "Confirmar Recepción de Carga",
             icono = Icons.Default.TaskAlt,
             color = MarvisurPrimaryContainer,
-            enabled = uiState.pesoRealKg > 0,
+            enabled = pendiente && uiState.pesoRealKg > 0,
             loading = uiState.isConfirmando,
             onClick = onConfirmar
         )
